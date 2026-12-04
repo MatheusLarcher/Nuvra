@@ -48,6 +48,47 @@
     }
   }
 
+  // ---------------------------------------------------------------- conectar conta
+  // Depois do clique, o botão vira "Continue no navegador" até a conta conectar: o login abre
+  // numa aba do navegador que pode ficar atrás das outras janelas.
+  const ESPERA_MAX = 10 * 60 * 1000;
+  const TRAVA_CLIQUE = 4000;
+  let esperaLogin = 0;
+  const esperandoLogin = () => esperaLogin > 0 && Date.now() - esperaLogin < ESPERA_MAX;
+  async function conectar() {
+    if (esperandoLogin() && Date.now() - esperaLogin < TRAVA_CLIQUE) return;
+    esperaLogin = Date.now();
+    marcarConectar();
+    if (retrato) desenharAvisos(retrato);
+    setTimeout(marcarConectar, TRAVA_CLIQUE);
+    if ((await pedir('conectar')) === null) {
+      esperaLogin = 0;
+      marcarConectar();
+      if (retrato) desenharAvisos(retrato);
+    }
+  }
+  function marcarConectar() {
+    const esperando = esperandoLogin();
+    const travado = esperando && Date.now() - esperaLogin < TRAVA_CLIQUE;
+    document.querySelectorAll('[data-conectar]').forEach((b) => {
+      b.classList.toggle('principal', !esperando);
+      b.classList.toggle('esperando', esperando);
+      b.disabled = travado;
+      b.setAttribute('aria-busy', esperando ? 'true' : 'false');
+      if (esperando) b.dataset.dica = 'login.de_novo';
+      else delete b.dataset.dica;
+      const uso = b.querySelector('use');
+      if (uso) uso.setAttribute('href', esperando ? '#i-giro' : '#i-externo');
+      b.querySelector('span').textContent = esperando ? T.login.esperando : T.acao.conectar;
+    });
+  }
+  function botaoConectar() {
+    const b = el('button', { class: 'btn principal', 'data-conectar': '', onclick: conectar },
+      icone('externo'), el('span', {}, T.acao.conectar));
+    setTimeout(marcarConectar);
+    return b;
+  }
+
   // ---------------------------------------------------------------- textos fixos
   function aplicarTextosFixos() {
     document.querySelectorAll('[data-t]').forEach((n) => (n.textContent = texto(n.dataset.t)));
@@ -168,6 +209,8 @@
     $('btn-pausa').dataset.dica = pausado ? 'acao.retomar' : 'dica.pausar';
     const desconectado = estado === 'desconectado';
     $('btn-conectar').hidden = !desconectado;
+    if (!desconectado && esperaLogin) esperaLogin = 0;
+    marcarConectar();
     $('btn-pausa').disabled = desconectado || estado === 'sem_servico';
     // pausado = nada é liberado (o serviço também recusa); baixar na hora continua
     $('btn-liberar').disabled = desconectado || pausado || estado === 'sem_servico';
@@ -194,8 +237,8 @@
       case 'conta':
         ic = 'nuvem-x';
         titulo = a.revogada ? A.conta_titulo : A.conta_nova_titulo;
-        corpo = a.revogada ? A.conta_texto : A.conta_nova_texto;
-        acoes = [botao(T.acao.conectar, () => pedir('conectar'), 'principal')];
+        corpo = esperandoLogin() ? T.login.esperando_texto : a.revogada ? A.conta_texto : A.conta_nova_texto;
+        acoes = [botaoConectar()];
         break;
       case 'falha':
         titulo = A.falha_titulo(a.nome);
@@ -445,7 +488,7 @@
             paragrafos: [C.desconectar_texto],
             acoes: [{ rotulo: T.acao.cancelar }, { rotulo: T.acao.desconectar, cls: 'perigo', fazer: () => pedir('desconectar') }],
           }), 'perigo')
-          : botao(T.acao.conectar, () => pedir('conectar'), 'principal')),
+          : botaoConectar()),
       el('div', { class: 'grupo' }, el('h2', {}, C.pasta),
         el('div', { class: 'campo' }, el('span', { class: 'caminho' }, p.pasta || '~/Nuvra/Google Drive'),
           botao(T.acao.alterar_pasta, () => pedir('alterar_pasta')))),
@@ -512,7 +555,7 @@
     $('btn-config-voltar').onclick = fecharConfig;
     $('btn-pasta').onclick = () => pedir('abrir_pasta');
     $('btn-drive').onclick = () => pedir('abrir_drive');
-    $('btn-conectar').onclick = () => pedir('conectar');
+    $('btn-conectar').onclick = () => conectar();
     $('btn-liberar').onclick = liberarPasta;
     $('btn-baixar').onclick = baixarArquivo;
     $('btn-pausa').onclick = () => {

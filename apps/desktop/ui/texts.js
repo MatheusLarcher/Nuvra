@@ -121,6 +121,11 @@ window.TEXTOS = {
     escolher: 'Escolha o arquivo dentro do Google Drive',
     iniciado: (nome) => `Baixando ${nome}`,
   },
+  login: {
+    esperando: 'Continue no navegador',
+    esperando_texto: 'Escolha a sua conta na aba do Google que abriu e permita o acesso. Não apareceu? Clique no botão de novo.',
+    de_novo: 'Abrir o login de novo',
+  },
   notificacao: {
     conta: 'Nuvra: conta do Google desconectada. Clique para conectar.',
     falha: (nome) => `Nuvra: ${nome} não foi enviado. Clique para ver o motivo.`,

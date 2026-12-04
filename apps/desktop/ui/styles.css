@@ -118,6 +118,10 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 :root[data-tema='claro'] .btn.principal { color: #fff; }
 .btn.perigo { color: var(--erro); }
 .btn[disabled] { opacity: .5; cursor: default; }
+.btn.esperando { border-color: var(--estado); color: var(--text); }
+.btn.esperando[disabled] { opacity: 1; }
+.btn.esperando svg.i { animation: gira 1s linear infinite; color: var(--estado); }
+@keyframes gira { to { transform: rotate(360deg); } }
 .link-acoes { display: flex; gap: 14px; padding: 4px 18px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .link-btn {
   display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0;
