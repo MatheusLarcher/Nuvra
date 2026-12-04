@@ -1,0 +1,23 @@
+# Serviço do usuário do Nuvra. Instalar em ~/.config/systemd/user/ (ou
+# /usr/lib/systemd/user/ pelo pacote) e ativar com:
+#   systemctl --user daemon-reload && systemctl --user enable --now nuvra
+[Unit]
+Description=Nuvra — sincronização do Google Drive
+Documentation=https://github.com/MatheusLarcher/Nuvra
+After=network-online.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/nuvrad run
+Restart=on-failure
+RestartSec=5
+# Tempo para desmontar a pasta e gravar o estado ao encerrar.
+TimeoutStopSec=30
+KillMode=mixed
+# Sem acesso a outros usuários; o serviço só fala com o Google e com o socket local.
+UMask=0077
+NoNewPrivileges=no
+# fusermount3 é setuid e precisa de NoNewPrivileges=no para montar a pasta.
+
+[Install]
+WantedBy=default.target

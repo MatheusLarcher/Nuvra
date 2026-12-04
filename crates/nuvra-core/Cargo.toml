@@ -1,0 +1,20 @@
+[package]
+name = "nuvra-core"
+description = "Estado durável, regras e protocolo local do Nuvra"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+thiserror.workspace = true
+md-5.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

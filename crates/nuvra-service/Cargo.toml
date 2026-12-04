@@ -1,0 +1,25 @@
+[package]
+name = "nuvra-service"
+description = "Serviço de sincronização do Nuvra (nuvrad)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "nuvrad"
+path = "src/main.rs"
+
+[dependencies]
+nuvra-core.workspace = true
+nuvra-drive.workspace = true
+nuvra-fs.workspace = true
+fuser.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
