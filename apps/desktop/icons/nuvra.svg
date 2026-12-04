@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>Nuvra</title><defs><linearGradient id="nuvra-fluxo" x1="18" y1="15" x2="46" y2="49" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#eef2f5"/><stop offset="1" stop-color="#4d8df0"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="#13202b"/><path d="M14 16h8.5l26.5 31.4h-7.5z" fill="url(#nuvra-fluxo)"/><rect x="13" y="15" width="10" height="34" rx="2.5" fill="#eef2f5"/><path d="M42.6 47.4V20.5a3.4 3.4 0 0 1 6.8 0v26.9z" fill="#13202b" stroke="#4d8df0" stroke-width="3.2" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Nuvra</title>
+  <defs>
+    <linearGradient id="nuvra-fluxo" x1="24" y1="20" x2="40" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#eef2f5"/>
+      <stop offset="0.35" stop-color="#eef2f5"/>
+      <stop offset="1" stop-color="#4d8df0"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#13202b"/>
+  <path d="M22 45a10 10 0 0 1-1-19.95A13 13 0 0 1 46 27a9 9 0 0 1-1 18Z" fill="none" stroke="url(#nuvra-fluxo)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
