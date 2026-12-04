@@ -37,7 +37,7 @@
       loose_files_limit: 2000, iniciar_sistema: true, avisar_versao: true,
       excluded_folder_names: ['node_modules', '.git', 'venv', '.venv', '__pycache__', '.cache', 'target', '.gradle', '.tox'],
     },
-    versao: '0.1.2',
+    versao: '0.1.3',
   };
   let s = null;
 
@@ -78,7 +78,7 @@
         { id: 'f2', tipo: 'fora', nome: 'Fotos escaneadas', razao: 'count', arquivos: 2431 },
         { id: 'a3', tipo: 'recuperacao', seq: 3, nome: 'orcamento-cozinha.xlsx' },
         { id: 'a4', tipo: 'conflito', seq: 4, nome: 'notas.md', copia: 'notas (conflito deste PC 2026-12-04 14-02).md' },
-        { id: 'a5', tipo: 'versao', versao: '0.2.0', url: 'https://github.com/' },
+        { id: 'a5', tipo: 'versao', versao: '0.2.0', url: 'https://github.com/', instalavel: true },
       ],
       fora: [...base.fora, { id: 'f2', nome: 'Fotos escaneadas', decision: 'pending', reason: 'count', files: 2431 }],
     }),
@@ -137,7 +137,12 @@
     salvar_prefs: ({ prefs }) => { Object.assign(s.prefs, prefs); },
     entendi: ({ seq }) => { s.avisos = s.avisos.filter((x) => x.seq !== seq); },
     versao_agora_nao: () => { s.avisos = s.avisos.filter((x) => x.tipo !== 'versao'); },
-    procurar_versao: () => { if (!s.avisos.some((a) => a.tipo === 'versao')) s.avisos.push({ id: 'a5', tipo: 'versao', versao: '0.2.0', url: 'https://github.com/' }); },
+    procurar_versao: () => {
+      const nova = { version: '0.2.0', url: 'https://github.com/' };
+      if (!s.avisos.some((a) => a.tipo === 'versao')) s.avisos.push({ id: 'a5', tipo: 'versao', versao: nova.version, url: nova.url, instalavel: true });
+      return { nova };
+    },
+    instalar_versao: ({ versao }) => new Promise((ok) => setTimeout(() => ok({ reabrir: true, versao }), 2500)),
   };
   function cenarioTick() {
     if (tick) clearInterval(tick);

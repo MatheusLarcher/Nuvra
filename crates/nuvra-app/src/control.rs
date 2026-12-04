@@ -181,6 +181,44 @@ impl Controller {
         found
     }
 
+    /// "Atualizar agora": baixa o .deb oficial, confere o SHA-256 publicado e pede ao sistema
+    /// para instalar (o polkit pede a senha de administrador quando o sistema exige). Depois
+    /// reinicia o serviço; quem reabre a janela é o app (`reabrir` na resposta).
+    fn install_update(&self, versao: Option<&str>) -> Result<Value, String> {
+        let info = self
+            .update
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+            .ok_or("Nenhuma versão nova encontrada agora. Procure de novo nas configurações.")?;
+        if versao.is_some_and(|v| v != info.version) {
+            return Err("O aviso era de outra versão. Procure de novo nas configurações.".into());
+        }
+        if !info.installable() {
+            return Err(
+                "Esta versão não tem instalador conferível. Baixe pela página do GitHub.".into(),
+            );
+        }
+        let dir = self.sys.home().join(".cache/nuvra/atualizacao");
+        let deb = update::download(&info, &dir, &self.version)
+            .map_err(|e| format!("Não deu para baixar a versão {}: {e}", info.version))?;
+        let deb_path = deb.to_str().ok_or("caminho do instalador inválido")?;
+        let r = self
+            .sys
+            .run("pkexec", &["/usr/bin/apt-get", "install", "-y", deb_path]);
+        let _ = std::fs::remove_file(&deb);
+        r.map_err(|_| {
+            "A instalação não terminou: a senha de administrador foi recusada ou outro \
+             instalador está em uso. Nada mudou; tente de novo."
+                .to_owned()
+        })?;
+        *self.update.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        let _ = self
+            .sys
+            .run("systemctl", &["--user", "try-restart", SERVICE_UNIT]);
+        Ok(json!({ "reabrir": true, "versao": info.version }))
+    }
+
     fn status_path(&self, key: &str) -> Result<String, String> {
         self.call(&Request::Status)?
             .get(key)
@@ -320,6 +358,7 @@ impl Controller {
                 *self.update.lock().unwrap_or_else(|p| p.into_inner()) = found.clone();
                 Ok(json!({ "nova": found }))
             }
+            "instalar_versao" => self.install_update(s("versao").as_deref()),
             "entendi" => {
                 let seq = args["seq"].as_i64().ok_or("falta seq")?;
                 self.save_app(|a| a.dismiss(seq))?;
@@ -448,6 +487,31 @@ mod tests {
                 .join(".config/autostart/nuvra-app.desktop")
                 .exists()
         );
+    }
+
+    #[test]
+    fn install_update_refuses_without_a_checkable_installer() {
+        let t = tempfile::tempdir().unwrap();
+        let sys = Arc::new(Fake {
+            home: t.path().into(),
+            ..Default::default()
+        });
+        let ctl = Controller::new(t.path().join("sem.sock"), t.path(), sys.clone(), "0.1.1");
+        assert!(ctl.action("instalar_versao", &json!({})).is_err());
+        *ctl.update.lock().unwrap() = Some(UpdateInfo {
+            version: "0.1.3".into(),
+            url: format!("https://github.com/{}/releases/tag/v0.1.3", update::REPO),
+            sha256_url: None,
+        });
+        assert!(
+            ctl.action("instalar_versao", &json!({ "versao": "0.1.2" }))
+                .is_err()
+        );
+        assert!(
+            ctl.action("instalar_versao", &json!({ "versao": "0.1.3" }))
+                .is_err()
+        );
+        assert!(sys.runs.lock().unwrap().is_empty(), "nada é instalado");
     }
 
     #[test]

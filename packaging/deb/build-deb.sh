@@ -82,7 +82,8 @@ Onde o Nuvra guarda as coisas (nunca apagadas ao remover o pacote):
   ~/.local/share/nuvra    banco, cache e conexão com o Google (token.json, só seu usuário lê)
   ~/.config/nuvra         configurações
 Início com o sistema: ligado na primeira abertura do app; desligue nas configurações do app.
-Atualizações: o app avisa quando sai versão nova no GitHub; nada é instalado sozinho.
+Atualizações: o app avisa quando sai versão nova no GitHub e só instala quando você clica em
+"Atualizar agora" (confere o SHA-256 publicado; o sistema pode pedir a senha de administrador).
 EOF
 chmod 644 "$pkg/usr/share/doc/nuvra/"*
 

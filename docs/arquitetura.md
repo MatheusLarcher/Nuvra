@@ -274,7 +274,9 @@ e Debian 13 (glibc 2.41, já com KF6), o pacote de release precisa ser gerado nu
   app liga o início com o sistema (`systemctl --user enable nuvra.service` + autostart da
   bandeja); serviço parado é iniciado. Desligar nas configurações desfaz os dois.
 - Atualização: o serviço copia o banco antes de migrar (`state.db.v<N>.bak`). O app avisa versão
-  nova do GitHub Releases; nada é instalado sozinho.
+  nova do GitHub Releases (lista `releases`, não `releases/latest`, que ignora pré-lançamentos).
+  "Atualizar agora" baixa o `.deb` oficial, confere o `.sha256` publicado, instala com
+  `pkexec apt-get install`, reinicia o serviço e reabre o app; nada é instalado sem esse clique.
 - Remover/expurgar nunca apaga `~/Nuvra`, `~/.local/share/nuvra` (inclui `token.json`) nem
   `~/.config/nuvra`; o `postrm` só informa onde ficaram.
 

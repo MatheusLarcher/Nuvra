@@ -77,11 +77,45 @@ async fn acao(
                     Some(p) => ctl.action("alterar_pasta", &json!({ "caminho": p })),
                 }
             }
+            "instalar_versao" => {
+                let r = ctl.action(&nome, &args)?;
+                if r["reabrir"].as_bool() == Some(true) {
+                    reabrir(&app);
+                }
+                Ok(r)
+            }
             _ => ctl.action(&nome, &args),
         }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Depois de instalar a versão nova: abre o binário novo e fecha este. O novo espera este sair
+/// (senão a instância única entregaria a janela para o processo antigo).
+fn reabrir(app: &tauri::AppHandle) {
+    use std::os::unix::process::CommandExt;
+    // Após a troca do pacote, o executável em uso aparece como "/usr/bin/nuvra (deleted)".
+    let exe = std::env::current_exe()
+        .ok()
+        .map(|p| std::path::PathBuf::from(p.to_string_lossy().trim_end_matches(" (deleted)")))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| "nuvra".into());
+    let novo = std::process::Command::new("sh")
+        .args(["-c", "sleep 2; exec \"$0\""])
+        .arg(&exe)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn();
+    if novo.is_ok() {
+        let h = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(800));
+            h.exit(0);
+        });
+    }
 }
 
 fn show(app: &tauri::AppHandle) {

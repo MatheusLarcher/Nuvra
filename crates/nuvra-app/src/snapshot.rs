@@ -148,7 +148,10 @@ pub fn build(
     if let Some(u) =
         update.filter(|u| app.avisar_versao && app.versao_dispensada.as_deref() != Some(&u.version))
     {
-        avisos.push(json!({ "id": "versao", "tipo": "versao", "versao": u.version, "url": u.url }));
+        avisos.push(
+            json!({ "id": "versao", "tipo": "versao", "versao": u.version, "url": u.url,
+            "instalavel": u.installable() }),
+        );
     }
 
     let historico = historico_raw
@@ -291,6 +294,7 @@ mod tests {
         let u = UpdateInfo {
             version: "0.2.0".into(),
             url: "https://github.com/x".into(),
+            sha256_url: None,
         };
         let mut app = AppPrefs::default();
         assert_eq!(build(&raw(), &app, Some(&u), 0, "").avisos.len(), 1);

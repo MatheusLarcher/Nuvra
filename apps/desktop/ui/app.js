@@ -89,6 +89,31 @@
     return b;
   }
 
+  // ---------------------------------------------------------------- atualizar o app
+  // Baixar, conferir e instalar leva alguns segundos; o botão fica ocupado até o app reabrir
+  // na versão nova (ou até o erro aparecer).
+  let atualizando = false;
+  async function atualizar(versao) {
+    if (atualizando) return;
+    atualizando = true;
+    if (retrato) desenharAvisos(retrato);
+    const r = await pedir('instalar_versao', { versao });
+    if (r && r.reabrir) {
+      toast(T.versao.reabrindo(r.versao));
+      return;
+    }
+    atualizando = false;
+    if (retrato) desenharAvisos(retrato);
+  }
+  function botaoAtualizar(versao) {
+    return el('button', {
+      class: 'btn ' + (atualizando ? 'esperando' : 'principal'),
+      disabled: atualizando,
+      'aria-busy': atualizando ? 'true' : 'false',
+      onclick: () => atualizar(versao),
+    }, icone(atualizando ? 'giro' : 'pacote'), atualizando ? T.acao.atualizando : T.acao.atualizar);
+  }
+
   // ---------------------------------------------------------------- textos fixos
   function aplicarTextosFixos() {
     document.querySelectorAll('[data-t]').forEach((n) => (n.textContent = texto(n.dataset.t)));
@@ -292,11 +317,17 @@
         cls = 'info';
         ic = 'pacote';
         titulo = A.versao_titulo(a.versao);
-        corpo = A.versao_texto;
-        acoes = [
-          botao(T.acao.baixar_instalador, () => pedir('baixar_instalador', { url: a.url }), 'principal'),
-          botao(T.acao.agora_nao, () => pedir('versao_agora_nao', { versao: a.versao })),
-        ];
+        if (a.instalavel) {
+          corpo = atualizando ? A.versao_instalando : A.versao_texto;
+          acoes = [botaoAtualizar(a.versao)];
+          if (!atualizando) acoes.push(botao(T.acao.agora_nao, () => pedir('versao_agora_nao', { versao: a.versao })));
+        } else {
+          corpo = A.versao_texto_pagina;
+          acoes = [
+            botao(T.acao.baixar_instalador, () => pedir('baixar_instalador', { url: a.url }), 'principal'),
+            botao(T.acao.agora_nao, () => pedir('versao_agora_nao', { versao: a.versao })),
+          ];
+        }
         break;
       default:
         return null;
@@ -521,8 +552,13 @@
         el('p', { class: 'ajuda' }, C.avisar_versao_ajuda)),
       el('div', { class: 'grupo' }, el('h2', {}, C.sobre),
         el('p', { class: 'ajuda' }, C.sobre_texto(r.versao || '')),
-        botao(T.acao.verificar_versao, () => pedir('procurar_versao'))),
+        botao(T.acao.verificar_versao, procurarVersao)),
     );
+  }
+
+  async function procurarVersao() {
+    const r = await pedir('procurar_versao', null, (x) => (x && x.nova ? T.versao.achou(x.nova.version) : T.versao.em_dia));
+    if (r && r.nova) desenhar(await P.estado());
   }
 
   // ---------------------------------------------------------------- ciclo

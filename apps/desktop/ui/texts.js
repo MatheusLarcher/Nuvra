@@ -38,6 +38,8 @@ window.TEXTOS = {
     entendi: 'Entendi',
     agora_nao: 'Agora não',
     baixar_instalador: 'Baixar instalador',
+    atualizar: 'Atualizar agora',
+    atualizando: 'Atualizando…',
     configuracoes: 'Configurações',
     fechar: 'Fechar',
     voltar: 'Voltar',
@@ -107,7 +109,9 @@ window.TEXTOS = {
     conflito_titulo: (nome) => `Conflito em ${nome}`,
     conflito_texto: (copia) => `Ele mudou aqui e na nuvem ao mesmo tempo. As duas versões foram mantidas; a desta máquina virou “${copia}”.`,
     versao_titulo: (v) => `Versão ${v} disponível`,
-    versao_texto: 'O download abre a página do instalador no GitHub. Nada é instalado sem você.',
+    versao_texto: 'O Nuvra baixa a versão nova do GitHub, confere se o arquivo chegou inteiro e instala. Seus arquivos, a fila e a conta continuam como estão.',
+    versao_instalando: 'Baixando e instalando. O sistema pode pedir a senha de administrador; o Nuvra reabre sozinho ao terminar.',
+    versao_texto_pagina: 'O download abre a página do instalador no GitHub. Nada é instalado sem você.',
   },
   liberar: {
     titulo: (pasta) => `Liberar espaço de ${pasta}?`,
@@ -125,6 +129,11 @@ window.TEXTOS = {
     esperando: 'Continue no navegador',
     esperando_texto: 'Escolha a sua conta na aba do Google que abriu e permita o acesso. Não apareceu? Clique no botão de novo.',
     de_novo: 'Abrir o login de novo',
+  },
+  versao: {
+    achou: (v) => `Versão ${v} disponível. Use “Atualizar agora” no aviso.`,
+    em_dia: 'Você já está na versão mais nova.',
+    reabrindo: (v) => `Versão ${v} instalada. Reabrindo o Nuvra…`,
   },
   notificacao: {
     conta: 'Nuvra: conta do Google desconectada. Clique para conectar.',
