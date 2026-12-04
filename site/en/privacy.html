@@ -25,7 +25,7 @@
   <h1>Privacy policy</h1>
   <p class="data">Effective December 4, 2026.</p>
 
-  <p>Nuvra is a Linux app made by LarcherTech that shows your Google Drive as a folder on your computer. This policy explains which data from your Google account Nuvra accesses, what it does with it, where it is stored and who it is shared with.</p>
+  <p>Nuvra is a Linux app made by LarcherTech that shows your Google Drive as a folder on your computer. There is also Nuvra for Android, which backs up phone folders to your Drive; it is covered in <a href="#android">Nuvra for Android</a>. This policy explains which data from your Google account Nuvra accesses, what it does with it, where it is stored and who it is shared with.</p>
 
   <h2>Summary</h2>
   <ul>
@@ -81,6 +81,17 @@
 
   <h2>Children</h2>
   <p>Nuvra is not directed at children under 13 and collects no data from anyone for LarcherTech.</p>
+
+  <h2 id="android">Nuvra for Android</h2>
+  <p>The phone app does one thing: it uploads to your Google Drive the files in the phone folders you choose.</p>
+  <ul>
+    <li><strong>Access requested from Google:</strong> only <code>https://www.googleapis.com/auth/drive.file</code>. With it, the app can see only the files and folders it created in Drive. It cannot see the rest of your Drive.</li>
+    <li><strong>What it does in Drive:</strong> creates the folder "Nuvra - &lt;phone name&gt;", creates subfolders matching the phone, uploads new files, uploads a new version when a file changes and checks the size and MD5 checksum of every upload. It never deletes or trashes anything, in Drive or on the phone.</li>
+    <li><strong>What it reads on the phone:</strong> only the folders you pick in the Android folder picker. It does not ask for general file, camera, contacts or location access.</li>
+    <li><strong>Where data is kept:</strong> the list of chosen folders and the record of what was uploaded stay in an app database on the phone and are excluded from Android's automatic backup. Account authorization is kept by Google Play Services; Nuvra does not write tokens to files.</li>
+    <li><strong>Who it connects to:</strong> only Google (<code>www.googleapis.com</code> and Google Play Services sign-in). Files go straight from the phone to Google. No LarcherTech server is in the path, and there are no ads or usage analytics.</li>
+    <li><strong>How to delete:</strong> "Disconnect account" in the app stops the backup; to remove access for good, use <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Uninstalling the app deletes its data on the phone. Files already uploaded stay in your Drive until you delete them.</li>
+  </ul>
 
   <h2>Changes to this policy</h2>
   <p>If this policy changes, the new version is published on this page with an updated date. Changes to what is accessed only take effect after you authorize again on Google.</p>

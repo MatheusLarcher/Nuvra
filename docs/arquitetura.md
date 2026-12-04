@@ -286,3 +286,23 @@ e Debian 13 (glibc 2.41, já com KF6), o pacote de release precisa ser gerado nu
 `https://nuvra.larchertech.com` (arquivo `site/CNAME`). A política descreve só o que o código faz:
 escopo `drive`, dados guardados no computador, conexões com Google e GitHub (consulta de versão,
 desligável), sem servidor da LarcherTech. Mudou o que o app acessa? Atualizar a política junto.
+A seção `#android` cobre o app do celular (a Play exige o link também dentro do app).
+
+## Android
+
+`apps/android` (Kotlin + Compose, minSdk 26, pacote `com.larchertech.nuvra`). Não é cliente do
+`nuvrad`: faz só backup de mão única, celular → Drive.
+
+- Login: Google Identity `AuthorizationClient`, escopo `drive.file` (vê só o que o app criou). O
+  token vem do Play Services a cada uso; nada é gravado em arquivo. 401 limpa o token e tenta uma vez.
+- Pastas: seletor do Android (`OpenDocumentTree`) com permissão persistente; nomes começando com
+  `.` são ignorados. Destino no Drive: `Nuvra - <nome do celular>/<pasta>/<subpastas>`.
+- Envio: retomável em pedaços de 8 MiB, sessão guardada no SQLite; só conta como enviado se tamanho
+  e MD5 do Drive baterem. Arquivo mudado sobe como nova revisão. Nenhuma chamada de apagar/lixeira.
+  Pasta raiz ou subpasta mandada para a lixeira é recriada e tudo volta a subir.
+- Agenda: WorkManager a cada 4 h + "Fazer backup agora"; padrão só Wi-Fi, opcional só carregando;
+  cada rodada tem até 8 min e encadeia a continuação.
+- Assinatura: chave de upload fora do repositório (`~/.config/nuvra-android/assinatura.properties`
+  ou `NUVRA_ANDROID_ASSINATURA`); a Play reassina. O Google Cloud tem dois clientes OAuth Android
+  (SHA-1 da chave de upload e SHA-1 da assinatura da Play). Build de debug usa sufixo `.dev`; o
+  extra `demo` (só debug) mostra telas de exemplo para capturas da loja.

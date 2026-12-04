@@ -25,7 +25,7 @@
   <h1>Política de privacidade</h1>
   <p class="data">Em vigor desde 4 de dezembro de 2026.</p>
 
-  <p>O Nuvra é um app para Linux, feito pela LarcherTech, que mostra o seu Google Drive como uma pasta no computador. Esta política explica quais dados da sua conta do Google o Nuvra acessa, o que faz com eles, onde ficam e com quem são compartilhados.</p>
+  <p>O Nuvra é um app para Linux, feito pela LarcherTech, que mostra o seu Google Drive como uma pasta no computador. Também existe o Nuvra para Android, que faz backup de pastas do celular no seu Drive; a parte dele está na seção <a href="#android">Nuvra para Android</a>. Esta política explica quais dados da sua conta do Google o Nuvra acessa, o que faz com eles, onde ficam e com quem são compartilhados.</p>
 
   <h2>Resumo</h2>
   <ul>
@@ -81,6 +81,17 @@
 
   <h2>Crianças</h2>
   <p>O Nuvra não é direcionado a menores de 13 anos e não coleta dados de ninguém para a LarcherTech.</p>
+
+  <h2 id="android">Nuvra para Android</h2>
+  <p>O app do celular faz uma coisa só: envia para o seu Google Drive os arquivos das pastas do celular que você escolher.</p>
+  <ul>
+    <li><strong>Acesso pedido ao Google:</strong> só <code>https://www.googleapis.com/auth/drive.file</code>. Com ele, o app enxerga apenas os arquivos e pastas que ele mesmo criou no Drive. Ele não vê o resto do seu Drive.</li>
+    <li><strong>O que ele faz no Drive:</strong> cria a pasta "Nuvra - &lt;nome do celular&gt;", cria subpastas iguais às do celular, envia arquivos novos, envia uma nova versão quando um arquivo muda e confere o tamanho e a soma MD5 de cada envio. Ele não apaga nem move nada para a lixeira, no Drive ou no celular.</li>
+    <li><strong>O que ele lê no celular:</strong> só as pastas que você escolhe no seletor do Android. Ele não pede acesso geral aos arquivos, à câmera, aos contatos ou à localização.</li>
+    <li><strong>Onde ficam os dados:</strong> a lista de pastas escolhidas e o registro do que já foi enviado ficam num banco de dados do app, no próprio celular, e não vão para o backup automático do Android. A autorização da conta fica com o Google Play Services; o Nuvra não grava token em arquivo.</li>
+    <li><strong>Com quem ele se conecta:</strong> só com o Google (<code>www.googleapis.com</code> e os serviços de login do Google Play Services). Os arquivos vão direto do celular para o Google. Não há servidor da LarcherTech no caminho, nem anúncios ou estatísticas de uso.</li>
+    <li><strong>Como apagar:</strong> "Desconectar conta" no app para o backup; para retirar o acesso de vez, use <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Desinstalar o app apaga os dados dele no celular. Os arquivos já enviados continuam no seu Drive até você apagá-los.</li>
+  </ul>
 
   <h2>Mudanças nesta política</h2>
   <p>Se esta política mudar, a nova versão é publicada nesta página com a data atualizada. Mudanças no que é acessado só valem depois que você autorizar de novo no Google.</p>

@@ -13,6 +13,14 @@ cargo test --workspace
 
 O Nuvra fala direto do seu computador com o Google: nenhum arquivo, nome de arquivo ou credencial passa por servidor da LarcherTech.
 
+## Android
+
+`apps/android` é o Nuvra para celular: backup das pastas escolhidas para o Drive (escopo `drive.file`), sem apagar nada. Detalhes em [`docs/arquitetura.md`](docs/arquitetura.md#android).
+
+```bash
+cd apps/android && ./gradlew testDebugUnitTest bundleRelease
+```
+
 ## Licença
 
 [MIT](LICENSE) — Copyright (c) 2026 LarcherTech. Pode usar, modificar e vender, desde que mantenha o aviso de copyright e a licença.
