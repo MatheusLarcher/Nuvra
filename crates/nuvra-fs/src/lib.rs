@@ -8,15 +8,18 @@
 //! - Miniaturizadores e indexadores não recebem conteúdo de arquivo só na nuvem (evita o
 //!   download em massa que trava o Dolphin). A identificação pelo processo é heurística de
 //!   desempenho, não controle de segurança.
-//! - Nesta etapa a montagem é só leitura: gravar entra com a fila de envio.
+//! - Gravar, criar, renomear e apagar são repassados ao `LocalTree` (regras e fila no
+//!   núcleo). Atalhos simbólicos, links e arquivos especiais não são aceitos.
 
 use fuser::{
-    AccessFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation,
-    INodeNo, LockOwner, MountOption, OpenAccMode, OpenFlags, ReplyAttr, ReplyData, ReplyDirectory,
-    ReplyEmpty, ReplyEntry, ReplyOpen, ReplyStatfs, Request,
+    AccessFlags, BsdFileFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem,
+    FopenFlags, Generation, INodeNo, LockOwner, MountOption, OpenAccMode, OpenFlags, Owner,
+    RenameFlags, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory, ReplyEmpty, ReplyEntry,
+    ReplyOpen, ReplyStatfs, ReplyWrite, Request, TimeOrNow, WriteFlags,
 };
 use nuvra_core::cache::{Cache, CacheError};
 use nuvra_core::db::Db;
+use nuvra_core::localtree::{LocalTree, TreeError};
 use nuvra_core::model::{Item, ItemKind};
 use nuvra_core::provider::ProviderError;
 use std::collections::HashMap;
@@ -36,23 +39,28 @@ type DirEntry = (u64, FileType, String);
 pub struct NuvraFs {
     db: Arc<Db>,
     cache: Arc<Cache>,
+    tree: Arc<LocalTree>,
     uid: u32,
     gid: u32,
     dirs: Mutex<HashMap<u64, Vec<DirEntry>>>,
+    /// Aberturas para escrita: handle → ID do item.
+    writers: Mutex<HashMap<u64, String>>,
     next_fh: AtomicU64,
     is_background_reader: fn(u32) -> bool,
 }
 
 impl NuvraFs {
-    pub fn new(db: Arc<Db>, cache: Arc<Cache>) -> Self {
+    pub fn new(tree: Arc<LocalTree>) -> Self {
         // SAFETY: getuid/getgid não têm pré-condições.
         let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
         Self {
-            db,
-            cache,
+            db: tree.db.clone(),
+            cache: tree.cache.clone(),
+            tree,
             uid,
             gid,
             dirs: Mutex::new(HashMap::new()),
+            writers: Mutex::new(HashMap::new()),
             next_fh: AtomicU64::new(1),
             is_background_reader,
         }
@@ -76,9 +84,13 @@ impl NuvraFs {
         self.db.item_by_ino(ino.0).ok().flatten()
     }
 
+    fn fh(&self) -> u64 {
+        self.next_fh.fetch_add(1, Ordering::Relaxed)
+    }
+
     fn attr(&self, it: &Item) -> FileAttr {
-        let mtime = UNIX_EPOCH + Duration::from_millis(it.mtime_ms.max(0) as u64);
-        let (kind, perm, size, nlink) = match it.kind {
+        let mut mtime = UNIX_EPOCH + Duration::from_millis(it.mtime_ms.max(0) as u64);
+        let (kind, perm, mut size, nlink) = match it.kind {
             ItemKind::Folder => (FileType::Directory, 0o755, 0, 2),
             ItemKind::File => (FileType::RegularFile, 0o644, it.size, 1),
             ItemKind::Link => (
@@ -88,12 +100,20 @@ impl NuvraFs {
                 1,
             ),
         };
-        // Só na nuvem ocupa 0 blocos (du mostra o que está de fato na máquina).
-        let blocks = if it.kind == ItemKind::File && self.cache.is_local(it) {
-            size.div_ceil(512)
-        } else {
-            0
-        };
+        let mut blocks = 0;
+        if it.kind == ItemKind::File {
+            if self.cache.is_working_copy(it) {
+                // Versão de trabalho: tamanho e data reais do arquivo que está sendo gravado.
+                if let Ok(md) = self.cache.path(&it.id).and_then(std::fs::metadata) {
+                    size = md.len();
+                    mtime = md.modified().unwrap_or(mtime);
+                }
+                blocks = size.div_ceil(512);
+            } else if self.cache.is_local(it) {
+                // Só na nuvem ocupa 0 blocos (du mostra o que está de fato na máquina).
+                blocks = size.div_ceil(512);
+            }
+        }
         FileAttr {
             ino: INodeNo(if it.parent_id.is_none() { 1 } else { it.ino }),
             size,
@@ -130,6 +150,14 @@ impl NuvraFs {
             rdev: 0,
             blksize: 4096,
             flags: 0,
+        }
+    }
+
+    fn parent_id(&self, ino: INodeNo) -> Result<String, Errno> {
+        match self.item(ino) {
+            Some(p) if p.kind == ItemKind::Folder => Ok(p.id),
+            Some(_) => Err(Errno::ENOTDIR),
+            None => Err(Errno::ENOENT),
         }
     }
 }
@@ -185,6 +213,23 @@ fn errno(e: &CacheError) -> Errno {
     }
 }
 
+fn tree_errno(e: &TreeError) -> Errno {
+    match e {
+        TreeError::NotFound => Errno::ENOENT,
+        TreeError::Exists => Errno::EEXIST,
+        TreeError::NotEmpty => Errno::ENOTEMPTY,
+        TreeError::NotDir => Errno::ENOTDIR,
+        TreeError::IsDir => Errno::EISDIR,
+        TreeError::NotPermitted(_) => Errno::EPERM,
+        TreeError::InvalidName => Errno::EINVAL,
+        TreeError::Busy => Errno::EBUSY,
+        TreeError::NoIds => Errno::from_i32(libc::ENETUNREACH),
+        TreeError::Cache(c) => errno(c),
+        TreeError::Io(e) => e.raw_os_error().map(Errno::from_i32).unwrap_or(Errno::EIO),
+        TreeError::Db(_) => Errno::EIO,
+    }
+}
+
 impl Filesystem for NuvraFs {
     fn lookup(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
         let (Some(p), Some(name)) = (self.item(parent), name.to_str()) else {
@@ -200,6 +245,41 @@ impl Filesystem for NuvraFs {
         match self.item(ino) {
             Some(it) => reply.attr(&TTL, &self.attr(&it)),
             None if ino == INodeNo::ROOT => reply.attr(&TTL, &self.empty_root_attr()),
+            None => reply.error(Errno::ENOENT),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn setattr(
+        &self,
+        _req: &Request,
+        ino: INodeNo,
+        _mode: Option<u32>,
+        _uid: Option<u32>,
+        _gid: Option<u32>,
+        size: Option<u64>,
+        _atime: Option<TimeOrNow>,
+        _mtime: Option<TimeOrNow>,
+        _ctime: Option<SystemTime>,
+        _fh: Option<FileHandle>,
+        _crtime: Option<SystemTime>,
+        _chgtime: Option<SystemTime>,
+        _bkuptime: Option<SystemTime>,
+        _flags: Option<BsdFileFlags>,
+        _kill_suid_gid: bool,
+        reply: ReplyAttr,
+    ) {
+        let Some(it) = self.item(ino) else {
+            return reply.error(Errno::ENOENT);
+        };
+        if let Some(size) = size {
+            if let Err(e) = self.tree.truncate(&it.id, size) {
+                return reply.error(tree_errno(&e));
+            }
+        }
+        // Permissões e datas não existem no Drive: aceitas sem efeito (cp -p, touch).
+        match self.item(ino) {
+            Some(it) => reply.attr(&TTL, &self.attr(&it)),
             None => reply.error(Errno::ENOENT),
         }
     }
@@ -232,7 +312,7 @@ impl Filesystem for NuvraFs {
             None if ino == INodeNo::ROOT => {}
             None => return reply.error(Errno::ENOENT),
         }
-        let fh = self.next_fh.fetch_add(1, Ordering::Relaxed);
+        let fh = self.fh();
         self.dirs
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -276,16 +356,36 @@ impl Filesystem for NuvraFs {
     }
 
     fn open(&self, req: &Request, ino: INodeNo, flags: OpenFlags, _kill: bool, reply: ReplyOpen) {
-        if !matches!(flags.acc_mode(), OpenAccMode::O_RDONLY) {
-            return reply.error(Errno::EROFS);
-        }
         let Some(it) = self.item(ino) else {
             return reply.error(Errno::ENOENT);
         };
         match it.kind {
             ItemKind::Folder => return reply.error(Errno::EISDIR),
-            ItemKind::Link => return reply.opened(FileHandle(0), FopenFlags::empty()),
+            ItemKind::Link if matches!(flags.acc_mode(), OpenAccMode::O_RDONLY) => {
+                return reply.opened(FileHandle(0), FopenFlags::empty());
+            }
+            ItemKind::Link => return reply.error(Errno::EACCES),
             ItemKind::File => {}
+        }
+        if !matches!(flags.acc_mode(), OpenAccMode::O_RDONLY) {
+            let trunc = flags.0 & libc::O_TRUNC != 0;
+            return match self.tree.open_write(&it.id, trunc) {
+                Ok(_) => {
+                    let fh = self.fh();
+                    self.writers
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .insert(fh, it.id.clone());
+                    self.cache.touch(&it.id);
+                    reply.opened(FileHandle(fh), FopenFlags::FOPEN_DIRECT_IO)
+                }
+                Err(e) => {
+                    let _ = self
+                        .db
+                        .push_event("open_failed", Some(&it.id), Some(&e.to_string()));
+                    reply.error(tree_errno(&e))
+                }
+            };
         }
         if !self.cache.is_local(&it) {
             if (self.is_background_reader)(req.pid()) {
@@ -305,7 +405,101 @@ impl Filesystem for NuvraFs {
         }
         self.cache.touch(&it.id);
         // Conteúdo pode mudar com o índice: sem cache de página do kernel entre aberturas.
-        reply.opened(FileHandle(0), FopenFlags::empty());
+        reply.opened(FileHandle(0), FopenFlags::empty())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn create(
+        &self,
+        _req: &Request,
+        parent: INodeNo,
+        name: &OsStr,
+        _mode: u32,
+        _umask: u32,
+        _flags: i32,
+        _kill_suid_gid: bool,
+        _owner: Owner,
+        reply: ReplyCreate,
+    ) {
+        let (pid, Some(name)) = (self.parent_id(parent), name.to_str()) else {
+            return reply.error(Errno::EINVAL);
+        };
+        let pid = match pid {
+            Ok(p) => p,
+            Err(e) => return reply.error(e),
+        };
+        match self.tree.create_file(&pid, name) {
+            Ok(it) => {
+                let fh = self.fh();
+                self.writers
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(fh, it.id.clone());
+                reply.created(
+                    &TTL,
+                    &self.attr(&it),
+                    Generation(0),
+                    FileHandle(fh),
+                    FopenFlags::FOPEN_DIRECT_IO,
+                )
+            }
+            Err(e) => reply.error(tree_errno(&e)),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write(
+        &self,
+        _req: &Request,
+        _ino: INodeNo,
+        fh: FileHandle,
+        offset: u64,
+        data: &[u8],
+        _write_flags: WriteFlags,
+        _flags: OpenFlags,
+        _lock_owner: Option<LockOwner>,
+        reply: ReplyWrite,
+    ) {
+        let id = self
+            .writers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(&fh.0)
+            .cloned();
+        let Some(id) = id else {
+            return reply.error(Errno::EBADF);
+        };
+        match self.tree.write(&id, offset, data) {
+            Ok(n) => reply.written(n as u32),
+            Err(e) => reply.error(tree_errno(&e)),
+        }
+    }
+
+    fn flush(
+        &self,
+        _req: &Request,
+        _ino: INodeNo,
+        _fh: FileHandle,
+        _lock_owner: LockOwner,
+        reply: ReplyEmpty,
+    ) {
+        reply.ok();
+    }
+
+    fn fsync(&self, _req: &Request, _ino: INodeNo, fh: FileHandle, _ds: bool, reply: ReplyEmpty) {
+        let id = self
+            .writers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(&fh.0)
+            .cloned();
+        match id {
+            Some(id) => match self.tree.fsync(&id) {
+                Ok(()) => reply.ok(),
+                Err(e) => reply.error(tree_errno(&e)),
+            },
+            None => reply.ok(),
+        }
     }
 
     fn read(
@@ -346,20 +540,119 @@ impl Filesystem for NuvraFs {
         &self,
         _req: &Request,
         _ino: INodeNo,
-        _fh: FileHandle,
+        fh: FileHandle,
         _flags: OpenFlags,
         _lock: Option<LockOwner>,
         _flush: bool,
         reply: ReplyEmpty,
     ) {
-        reply.ok();
+        let id = self
+            .writers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&fh.0);
+        match id {
+            Some(id) => match self.tree.release_write(&id) {
+                Ok(()) => reply.ok(),
+                Err(e) => reply.error(tree_errno(&e)),
+            },
+            None => reply.ok(),
+        }
+    }
+
+    fn mkdir(
+        &self,
+        _req: &Request,
+        parent: INodeNo,
+        name: &OsStr,
+        _mode: u32,
+        _umask: u32,
+        _owner: Owner,
+        reply: ReplyEntry,
+    ) {
+        let (pid, Some(name)) = (self.parent_id(parent), name.to_str()) else {
+            return reply.error(Errno::EINVAL);
+        };
+        let pid = match pid {
+            Ok(p) => p,
+            Err(e) => return reply.error(e),
+        };
+        match self.tree.mkdir(&pid, name) {
+            Ok(it) => reply.entry(&TTL, &self.attr(&it), Generation(0)),
+            Err(e) => reply.error(tree_errno(&e)),
+        }
+    }
+
+    fn unlink(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
+        self.remove(parent, name, false, reply)
+    }
+
+    fn rmdir(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEmpty) {
+        self.remove(parent, name, true, reply)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn rename(
+        &self,
+        _req: &Request,
+        parent: INodeNo,
+        name: &OsStr,
+        newparent: INodeNo,
+        newname: &OsStr,
+        flags: RenameFlags,
+        _owner: Option<Owner>,
+        reply: ReplyEmpty,
+    ) {
+        if flags.contains(RenameFlags::RENAME_EXCHANGE) {
+            return reply.error(Errno::EINVAL);
+        }
+        let (Some(name), Some(newname)) = (name.to_str(), newname.to_str()) else {
+            return reply.error(Errno::EINVAL);
+        };
+        let (pid, npid) = match (self.parent_id(parent), self.parent_id(newparent)) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(e), _) | (_, Err(e)) => return reply.error(e),
+        };
+        let noreplace = flags.contains(RenameFlags::RENAME_NOREPLACE);
+        match self.tree.rename(&pid, name, &npid, newname, noreplace) {
+            Ok(()) => reply.ok(),
+            Err(e) => reply.error(tree_errno(&e)),
+        }
+    }
+
+    fn symlink(
+        &self,
+        _req: &Request,
+        _parent: INodeNo,
+        _link_name: &OsStr,
+        _target: &Path,
+        _owner: Owner,
+        reply: ReplyEntry,
+    ) {
+        // Atalhos simbólicos não vão para a nuvem: recusados na pasta.
+        reply.error(Errno::EPERM);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mknod(
+        &self,
+        _req: &Request,
+        _parent: INodeNo,
+        _name: &OsStr,
+        _mode: u32,
+        _umask: u32,
+        _rdev: u32,
+        _owner: Owner,
+        reply: ReplyEntry,
+    ) {
+        reply.error(Errno::EPERM);
     }
 
     fn access(&self, _req: &Request, ino: INodeNo, mask: AccessFlags, reply: ReplyEmpty) {
-        if mask.contains(AccessFlags::W_OK) {
-            return reply.error(Errno::EROFS);
-        }
         match self.item(ino) {
+            Some(it) if it.kind == ItemKind::Link && mask.contains(AccessFlags::W_OK) => {
+                reply.error(Errno::EACCES)
+            }
             Some(_) => reply.ok(),
             None if ino == INodeNo::ROOT => reply.ok(),
             None => reply.error(Errno::ENOENT),
@@ -375,9 +668,55 @@ impl Filesystem for NuvraFs {
             .flatten()
             .and_then(|q| serde_quota(&q));
         let (limit, usage) = quota.unwrap_or((1 << 50, 0));
-        let blocks = limit / bsize;
-        let free = limit.saturating_sub(usage) / bsize;
-        reply.statfs(blocks, free, free, 0, 0, bsize as u32, 255, bsize as u32);
+        // Livre = o menor entre a nuvem e o disco local (o arquivo de trabalho fica aqui).
+        let local_free = self
+            .cache
+            .path("x")
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .and_then(|d| disk_free(&d))
+            .unwrap_or(u64::MAX);
+        let free = limit.saturating_sub(usage).min(local_free) / bsize;
+        reply.statfs(
+            limit / bsize,
+            free,
+            free,
+            0,
+            0,
+            bsize as u32,
+            255,
+            bsize as u32,
+        );
+    }
+}
+
+impl NuvraFs {
+    fn remove(&self, parent: INodeNo, name: &OsStr, folder: bool, reply: ReplyEmpty) {
+        let (pid, Some(name)) = (self.parent_id(parent), name.to_str()) else {
+            return reply.error(Errno::EINVAL);
+        };
+        let pid = match pid {
+            Ok(p) => p,
+            Err(e) => return reply.error(e),
+        };
+        match self.tree.remove(&pid, name, folder) {
+            Ok(()) => reply.ok(),
+            Err(e) => reply.error(tree_errno(&e)),
+        }
+    }
+}
+
+fn disk_free(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: estrutura zerada e string C válida durante a chamada.
+    unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut st) == 0 {
+            Some(st.f_bavail as u64 * st.f_frsize as u64)
+        } else {
+            None
+        }
     }
 }
 
@@ -482,7 +821,6 @@ pub fn mount(fs: NuvraFs, path: &Path) -> Result<fuser::BackgroundSession, Mount
     cfg.mount_options = vec![
         MountOption::FSName(FS_NAME.into()),
         MountOption::Subtype(FS_NAME.into()),
-        MountOption::RO,
         MountOption::NoDev,
         MountOption::NoSuid,
         MountOption::NoExec,

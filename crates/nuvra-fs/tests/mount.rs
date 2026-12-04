@@ -3,8 +3,11 @@
 use nuvra_core::cache::Cache;
 use nuvra_core::db::Db;
 use nuvra_core::index::sync_once;
+use nuvra_core::localtree::{LocalFiles, LocalTree};
 use nuvra_core::model::Presence;
 use nuvra_core::provider::CloudProvider;
+use nuvra_core::sync::{Engine, EngineConfig};
+use nuvra_core::trash::Disposal;
 use nuvra_drive::drive::DriveClient;
 use nuvra_drive::testing::{FAKE_ROOT, FakeDrive, StaticToken, md5_hex};
 use nuvra_fs::{MountError, NuvraFs, is_nuvra_mount, mount};
@@ -18,6 +21,8 @@ struct Env {
     d: Arc<FakeDrive>,
     db: Arc<Db>,
     cache: Arc<Cache>,
+    tree: Arc<LocalTree>,
+    engine: Engine,
     mnt: PathBuf,
 }
 
@@ -37,13 +42,45 @@ fn env(build: impl FnOnce(&FakeDrive)) -> Env {
         DriveClient::my_drive(d.transport(), Arc::new(StaticToken)).with_sleeper(Arc::new(|_| {})),
     );
     sync_once(&db, &*client).unwrap();
-    let cache = Cache::new(t.path().join("cache"), db.clone(), client).unwrap();
+    let cache = Cache::new(t.path().join("cache"), db.clone(), client.clone()).unwrap();
     let mnt = t.path().join("Google Drive");
+    let files = Arc::new(LocalFiles::default());
+    let disposal = Disposal {
+        trash_root: t.path().join("Trash"),
+        recovery_dir: t.path().join("Recuperação"),
+    };
+    let tree = LocalTree::new(
+        db.clone(),
+        cache.clone(),
+        files.clone(),
+        disposal.clone(),
+        mnt.clone(),
+        0,
+    );
+    let engine = Engine::new(
+        db.clone(),
+        client,
+        cache.clone(),
+        files,
+        disposal,
+        EngineConfig {
+            parallel: 4,
+            kbps: 0,
+            settle_ms: 0,
+            trash_threshold: 50,
+            machine: "PC-Teste".into(),
+            mount: mnt.clone(),
+            loose: Default::default(),
+        },
+    );
+    engine.refill_ids().unwrap();
     Env {
         _t: t,
         d,
         db,
         cache,
+        tree,
+        engine,
         mnt,
     }
 }
@@ -78,7 +115,7 @@ macro_rules! require_fuse {
 }
 
 fn fs(e: &Env) -> NuvraFs {
-    NuvraFs::new(e.db.clone(), e.cache.clone())
+    NuvraFs::new(e.tree.clone())
 }
 
 fn walk(p: &Path, out: &mut Vec<(PathBuf, std::fs::Metadata)>) {
@@ -205,36 +242,105 @@ fn process_detection_matches_thumbnail_workers() {
     assert!(!nuvra_fs::is_background_reader(std::process::id()));
 }
 
+/// Roda a fila até esvaziar (ou desistir).
+fn drain(e: &Env) {
+    for _ in 0..50 {
+        // Sem esperar backoff nem o agrupamento de 3 s da lixeira.
+        e.db.conn()
+            .execute(
+                "UPDATE ops SET next_try_ms = 0, created_ms = created_ms - 60000",
+                [],
+            )
+            .unwrap();
+        e.engine.run_once().unwrap();
+        let c = e.db.conn();
+        let n = nuvra_core::ops::count(&c, None, None).unwrap();
+        drop(c);
+        if n == 0 {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    panic!(
+        "fila não esvaziou: {:?}",
+        nuvra_core::ops::list(&e.db.conn(), None, 50).unwrap()
+    );
+}
+
 #[test]
-fn writes_are_refused_without_touching_anything() {
+fn writing_through_the_mount_uploads_moves_and_trashes() {
     require_fuse!();
     let mut id = String::new();
     let e = env(|d| id = d.add_file(FAKE_ROOT, "a.txt", b"original"));
     let _s = mount(fs(&e), &e.mnt).unwrap();
-    let r = std::fs::File::create(e.mnt.join("novo.txt"));
-    assert_eq!(r.unwrap_err().raw_os_error(), Some(libc::EROFS));
-    let r = std::fs::OpenOptions::new()
+    // Arquivo novo: grava, fecha, sobe com o ID reservado.
+    let novo = content(9_000_000, 4);
+    std::fs::write(e.mnt.join("novo.bin"), &novo).unwrap();
+    assert_eq!(
+        std::fs::metadata(e.mnt.join("novo.bin")).unwrap().len(),
+        9_000_000
+    );
+    std::fs::create_dir(e.mnt.join("Pasta nova")).unwrap();
+    std::fs::write(e.mnt.join("Pasta nova/dentro.txt"), b"oi").unwrap();
+    // Editar o existente (abre, baixa e grava por cima).
+    let mut f = std::fs::OpenOptions::new()
         .append(true)
-        .open(e.mnt.join("a.txt"));
-    assert_eq!(r.unwrap_err().raw_os_error(), Some(libc::EROFS));
+        .open(e.mnt.join("a.txt"))
+        .unwrap();
+    f.write_all(b" + editado").unwrap();
+    drop(f);
     assert_eq!(
-        std::fs::remove_file(e.mnt.join("a.txt"))
-            .unwrap_err()
-            .raw_os_error(),
-        Some(libc::EROFS)
+        std::fs::read(e.mnt.join("a.txt")).unwrap(),
+        b"original + editado"
+    );
+    // Temporário de programa: fica só na máquina.
+    std::fs::write(e.mnt.join("baixando.crdownload"), b"meio").unwrap();
+    // Atalho simbólico: recusado.
+    let r = std::os::unix::fs::symlink("/etc/passwd", e.mnt.join("link"));
+    assert_eq!(r.unwrap_err().raw_os_error(), Some(libc::EPERM));
+    drain(&e);
+    let up = e.d.find(FAKE_ROOT, "novo.bin");
+    assert_eq!(up.len(), 1);
+    assert_eq!(up[0].content.as_deref(), Some(&novo[..]));
+    assert_eq!(e.d.content_of(&id).unwrap(), b"original + editado");
+    let pasta = e.d.find(FAKE_ROOT, "Pasta nova");
+    assert_eq!(pasta.len(), 1);
+    assert_eq!(
+        e.d.find(&pasta[0].id, "dentro.txt")[0].content.as_deref(),
+        Some(&b"oi"[..])
+    );
+    assert!(e.d.find(FAKE_ROOT, "baixando.crdownload").is_empty());
+    let s = e.db.local_state(&up[0].id).unwrap().unwrap();
+    assert!(!s.dirty && s.created_locally, "enviado continua na máquina");
+    assert_eq!(s.confirmed_md5.as_deref(), Some(md5_hex(&novo).as_str()));
+
+    // Renomear e mover: só metadados, sem reenviar conteúdo.
+    let bytes_before = e.d.upload_bytes();
+    std::fs::rename(
+        e.mnt.join("novo.bin"),
+        e.mnt.join("Pasta nova/renomeado.bin"),
+    )
+    .unwrap();
+    drain(&e);
+    let f = e.d.file(&up[0].id).unwrap();
+    assert_eq!(
+        (f.name.as_str(), f.parents[0].as_str()),
+        ("renomeado.bin", pasta[0].id.as_str())
     );
     assert_eq!(
-        std::fs::rename(e.mnt.join("a.txt"), e.mnt.join("b.txt"))
-            .unwrap_err()
-            .raw_os_error(),
-        Some(libc::EROFS)
+        e.d.upload_bytes(),
+        bytes_before,
+        "mover não reenvia conteúdo"
     );
-    assert!(e.d.exists(&id));
-    assert!(
-        e.d.requests_to_server()
-            .iter()
-            .all(|r| r.method == nuvra_drive::transport::Method::Get)
-    );
+
+    // Apagar: vai para a lixeira do Drive (recuperável), nunca exclusão definitiva.
+    std::fs::remove_file(e.mnt.join("a.txt")).unwrap();
+    assert!(!e.mnt.join("a.txt").exists());
+    drain(&e);
+    assert!(e.d.file(&id).unwrap().trashed);
+    assert_eq!(e.d.deletes_received(), 0);
+    // A cópia local limpa foi para a lixeira do computador.
+    assert!(e._t.path().join("Trash/files/a.txt").exists());
 }
 
 #[test]

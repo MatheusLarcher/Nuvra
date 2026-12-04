@@ -1,0 +1,31 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Nuvra — o que cada ícone significa</title>
+<style>
+body{font:15px/1.45 "Noto Sans",system-ui,sans-serif;color:#1d232b;margin:32px;max-width:860px}
+h1{font-size:20px;margin:0 0 4px} p.lead{margin:0 0 20px;color:#4b5563}
+table{border-collapse:collapse;width:100%} th,td{padding:10px 12px;border-bottom:1px solid #e3e6ea;text-align:left;vertical-align:middle}
+th img{margin-right:10px;vertical-align:middle} td b{display:block} td span{color:#4b5563}
+.tile{width:84px;height:84px;position:relative;border-radius:8px} .light{background:#f4f6f8} .dark{background:#1f2329}
+.file{position:absolute;left:18px;top:12px;width:44px;height:56px;border-radius:4px;background:#9fb3c8}
+.dark .file{background:#55657a} .em{position:absolute;left:12px;top:50px;width:24px;height:24px}
+</style>
+<h1>O que cada ícone significa</h1>
+<p class="lead">Aparecem no canto dos arquivos e pastas da pasta do Nuvra, no Dolphin. Numa pasta, o ícone resume o conteúdo: erro, depois sincronizando, depois só na nuvem, depois na máquina.</p>
+<table><thead><tr><th>Ícone</th><th>Significado</th><th>Tema claro</th><th>Tema escuro</th></tr></thead><tbody><tr><th scope="row"><img src="nuvra-cloud.svg" width="16" height="16" alt=""><img src="nuvra-cloud.svg" width="32" height="32" alt=""></th>
+<td><b>Só na nuvem</b><span>Guardado só no Google Drive. Baixa quando você abre.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-cloud.svg" alt="Só na nuvem"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-cloud.svg" alt="Só na nuvem"></td></tr><tr><th scope="row"><img src="nuvra-local.svg" width="16" height="16" alt=""><img src="nuvra-local.svg" width="32" height="32" alt=""></th>
+<td><b>Na máquina</b><span>Baixado e igual ao Google Drive. Pode ser liberado depois de 30 dias sem uso.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-local.svg" alt="Na máquina"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-local.svg" alt="Na máquina"></td></tr><tr><th scope="row"><img src="nuvra-pinned.svg" width="16" height="16" alt=""><img src="nuvra-pinned.svg" width="32" height="32" alt=""></th>
+<td><b>Sempre na máquina</b><span>Você escolheu manter na máquina. Nunca é liberado sozinho.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-pinned.svg" alt="Sempre na máquina"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-pinned.svg" alt="Sempre na máquina"></td></tr><tr><th scope="row"><img src="nuvra-syncing.svg" width="16" height="16" alt=""><img src="nuvra-syncing.svg" width="32" height="32" alt=""></th>
+<td><b>Sincronizando</b><span>Enviando, baixando ou com mudança na fila.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-syncing.svg" alt="Sincronizando"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-syncing.svg" alt="Sincronizando"></td></tr><tr><th scope="row"><img src="nuvra-error.svg" width="16" height="16" alt=""><img src="nuvra-error.svg" width="32" height="32" alt=""></th>
+<td><b>Erro no envio</b><span>O envio falhou e a cópia local foi mantida. O motivo aparece no Nuvra.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-error.svg" alt="Erro no envio"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-error.svg" alt="Erro no envio"></td></tr><tr><th scope="row"><img src="nuvra-excluded.svg" width="16" height="16" alt=""><img src="nuvra-excluded.svg" width="32" height="32" alt=""></th>
+<td><b>Fora do backup</b><span>Esta pasta não é enviada ao Google Drive. Escolha “Enviar mesmo assim” para incluir.</span></td>
+<td class="tile light"><span class="file"></span><img class="em" src="nuvra-excluded.svg" alt="Fora do backup"></td>
+<td class="tile dark"><span class="file"></span><img class="em" src="nuvra-excluded.svg" alt="Fora do backup"></td></tr></tbody></table>

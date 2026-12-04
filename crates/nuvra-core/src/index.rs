@@ -162,7 +162,8 @@ fn commit_listing(db: &Db) -> Result<usize, IndexError> {
         // 1) O que estava no índice e não veio na carga saiu da nuvem. Removido antes de
         //    gravar os novos para não "ocupar" nomes (ex.: arquivo renomeado fora do ar).
         let stale: Vec<String> = {
-            let mut st = tx.prepare("SELECT id FROM items")?;
+            // Itens criados aqui e ainda não enviados não estão na nuvem por definição.
+            let mut st = tx.prepare("SELECT id FROM items WHERE remote = 1")?;
             st.query_map([], |r| r.get::<_, String>(0))?
                 .filter_map(|r| r.ok())
                 .filter(|id| !seen.contains(id))
@@ -202,6 +203,8 @@ fn commit_listing(db: &Db) -> Result<usize, IndexError> {
         for it in order {
             upsert_tracking_content(tx, it)?;
         }
+        // Criados aqui dentro de pasta que sumiu da nuvem: guardados para recuperação.
+        orphan_local_items(tx)?;
         let start = db::meta_get(tx, LIST_START)?
             .ok_or_else(|| DbError::Corrupt("cursor inicial ausente".into()))?;
         tx.execute("DELETE FROM listing_staging", [])?;
@@ -303,6 +306,7 @@ fn apply_page(
             remove_tree(tx, id)?;
         }
     }
+    orphan_local_items(tx)?;
     Ok(())
 }
 
@@ -374,6 +378,18 @@ fn upsert_pending(tx: &Connection, root: &str, mut pending: Vec<&NewItem>) -> Re
 /// fica desatualizada: volta a "só na nuvem" (o arquivo velho é sobrescrito no próximo download).
 fn upsert_tracking_content(tx: &Connection, it: &NewItem) -> Result<(), DbError> {
     let old = db::item(tx, &it.id)?;
+    // Renomeação/movimento local ainda não aplicado na nuvem: o nome e a pasta locais valem
+    // até a operação rodar (senão a consulta de mudanças desfaria o que o usuário fez).
+    let mut it = it.clone();
+    if let Some(o) = &old {
+        if crate::ops::has(tx, crate::ops::OpKind::Move, &it.id)?
+            || crate::ops::has(tx, crate::ops::OpKind::Trash, &it.id)?
+        {
+            it.parent_id = o.parent_id.clone();
+            it.remote_name = o.remote_name.clone();
+        }
+    }
+    let it = &it;
     db::upsert_item(tx, it)?;
     clear_gone(tx, &it.id)?;
     let Some(old) = old else { return Ok(()) };
@@ -395,6 +411,21 @@ fn upsert_tracking_content(tx: &Connection, it: &NewItem) -> Result<(), DbError>
             }
         }
     }
+    Ok(())
+}
+
+/// Itens só locais cuja pasta saiu do índice (ou sumiu da nuvem) viram `remote_gone`.
+fn orphan_local_items(tx: &Connection) -> Result<(), DbError> {
+    tx.execute(
+        "INSERT INTO local_state (item_id, delete_state)
+         SELECT i.id, 'remote_gone' FROM items i
+         WHERE i.remote = 0 AND i.parent_id IS NOT NULL AND (
+             NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_id)
+             OR EXISTS (SELECT 1 FROM local_state ps WHERE ps.item_id = i.parent_id
+                        AND ps.delete_state = 'remote_gone'))
+         ON CONFLICT(item_id) DO UPDATE SET delete_state = 'remote_gone'",
+        [],
+    )?;
     Ok(())
 }
 

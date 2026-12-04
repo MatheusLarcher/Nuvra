@@ -32,7 +32,18 @@ fn main() {
     nuvra_core::index::sync_once(&db, &*client).unwrap();
     let cache = Cache::new(work.join("cache"), db.clone(), client).unwrap();
     let mnt = work.join("Google Drive");
-    let _s = nuvra_fs::mount(nuvra_fs::NuvraFs::new(db, cache), &mnt).unwrap();
+    let tree = nuvra_core::localtree::LocalTree::new(
+        db,
+        cache,
+        Default::default(),
+        nuvra_core::trash::Disposal {
+            trash_root: work.join("Trash"),
+            recovery_dir: work.join("Recuperação"),
+        },
+        mnt.clone(),
+        2_000,
+    );
+    let _s = nuvra_fs::mount(nuvra_fs::NuvraFs::new(tree), &mnt).unwrap();
     println!("MONTADO {}", mnt.display());
     loop {
         std::fs::write(

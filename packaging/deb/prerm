@@ -1,0 +1,6 @@
+#!/bin/sh
+# Não para serviços de usuários aqui (cada um roda na própria sessão; parar à força poderia
+# interromper um envio). O serviço já em execução continua até o fim da sessão e, na próxima,
+# simplesmente não existe mais. Dados e conta ficam intactos.
+set -e
+exit 0

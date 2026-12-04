@@ -1,10 +1,8 @@
 //! Montagem da pasta do Google Drive pelo serviço.
 
 use crate::service::Service;
-use nuvra_core::cache::Cache;
+use nuvra_core::localtree::LocalTree;
 use nuvra_core::log;
-use nuvra_core::provider::CloudProvider;
-use nuvra_drive::drive::DriveClient;
 use nuvra_fs::{MountError, NuvraFs};
 use std::path::Path;
 use std::sync::Arc;
@@ -24,22 +22,14 @@ impl MountHandle {
     }
 }
 
-pub fn start(svc: &Arc<Service>, client: Option<Arc<DriveClient>>) -> Option<MountHandle> {
+pub fn start(svc: &Arc<Service>, tree: Option<Arc<LocalTree>>) -> Option<MountHandle> {
     if !svc.config.mount {
         return None;
     }
-    let client = client?;
-    let provider: Arc<dyn CloudProvider> = client;
-    let cache = match Cache::new(svc.paths.cache_dir(), svc.db.clone(), provider) {
-        Ok(c) => c,
-        Err(e) => {
-            log::error(&format!("cache indisponível: {e}"));
-            return None;
-        }
-    };
+    let tree = tree?;
     let path = svc.config.google_mount();
     exclude_from_baloo(&path);
-    match nuvra_fs::mount(NuvraFs::new(svc.db.clone(), cache), &path) {
+    match nuvra_fs::mount(NuvraFs::new(tree), &path) {
         Ok(session) => {
             svc.mounted.store(true, Ordering::Relaxed);
             let _ = svc

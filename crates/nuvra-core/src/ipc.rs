@@ -44,6 +44,60 @@ pub enum Request {
     LoginStart,
     /// Desconecta a conta (revoga o acesso e apaga a credencial local). Não apaga arquivos.
     Logout,
+    /// Fila de envio: contagem por tipo/estado e itens com falha ou aguardando confirmação.
+    Queue,
+    /// Confirma o lote de exclusões que aguarda (vai para a lixeira do Drive).
+    TrashConfirm,
+    /// Desfaz exclusões que ainda não foram para a lixeira do Drive.
+    TrashUndo,
+    /// Tenta de novo o que falhou de vez.
+    RetryFailed,
+    /// Escolha do usuário para arquivo ou pasta: `keep` (manter na máquina, baixa tudo),
+    /// `cloud_only` (deixar só na nuvem, libera após conferir) ou `none`.
+    Pin {
+        path: PathBuf,
+        pin: crate::model::Pin,
+    },
+    /// Baixa agora sem fixar (pode ser liberado depois pelo tempo sem uso).
+    DownloadNow {
+        path: PathBuf,
+    },
+    /// Liberar espaço. `confirm = false` só mostra quantos arquivos e quanto espaço;
+    /// `confirm = true` libera em segundo plano e publica o resultado item a item no evento
+    /// `release_report`.
+    FreeSpace {
+        path: PathBuf,
+        #[serde(default)]
+        confirm: bool,
+    },
+    /// Escolha para pasta fora do backup: `send` (enviar mesmo assim) ou `keep_out`.
+    FolderPolicy {
+        path: PathBuf,
+        decision: crate::loose::Decision,
+    },
+    /// Pastas fora do backup (aguardando escolha ou mantidas fora).
+    ExcludedFolders,
+    /// Escolha para pasta fora do backup, pelo ID da pasta (lista do app).
+    FolderDecision {
+        id: String,
+        decision: crate::loose::Decision,
+    },
+    /// Caminho de um item dentro da pasta montada (para "mostrar na pasta").
+    ItemPath {
+        id: String,
+    },
+    /// Envios e downloads em andamento, com bytes e velocidade medidos.
+    Transfers,
+    /// Histórico dos últimos 30 dias (enviado, baixado, liberado, apagado, erro).
+    History {
+        limit: Option<u32>,
+    },
+    /// Preferências atuais (as do `config.json` que o app pode mudar).
+    Prefs,
+    /// Muda preferências; grava o `config.json` e aplica na hora o que der.
+    SetPrefs {
+        prefs: crate::config::PrefsPatch,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -332,6 +386,64 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         th.join().unwrap().unwrap();
         assert!(!sock.exists());
+    }
+
+    #[test]
+    fn space_commands_parse() {
+        let r: Request =
+            serde_json::from_str(r#"{"cmd":"pin","path":"/a","pin":"cloud_only"}"#).unwrap();
+        assert_eq!(
+            r,
+            Request::Pin {
+                path: "/a".into(),
+                pin: crate::model::Pin::CloudOnly
+            }
+        );
+        let r: Request = serde_json::from_str(r#"{"cmd":"free_space","path":"/a"}"#).unwrap();
+        assert_eq!(
+            r,
+            Request::FreeSpace {
+                path: "/a".into(),
+                confirm: false
+            }
+        );
+        assert!(serde_json::from_str::<Request>(r#"{"cmd":"pin","path":"/a","pin":"x"}"#).is_err());
+        let r: Request =
+            serde_json::from_str(r#"{"cmd":"folder_policy","path":"/a","decision":"send"}"#)
+                .unwrap();
+        assert_eq!(
+            r,
+            Request::FolderPolicy {
+                path: "/a".into(),
+                decision: crate::loose::Decision::Send
+            }
+        );
+    }
+
+    #[test]
+    fn app_commands_parse() {
+        let r: Request =
+            serde_json::from_str(r#"{"cmd":"set_prefs","prefs":{"download_kbps":256}}"#).unwrap();
+        assert_eq!(
+            r,
+            Request::SetPrefs {
+                prefs: crate::config::PrefsPatch {
+                    download_kbps: Some(256),
+                    ..Default::default()
+                }
+            }
+        );
+        // campo desconhecido é recusado (o app não muda o que não deve)
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"cmd":"set_prefs","prefs":{"google_client_id":"x"}}"#
+            )
+            .is_err()
+        );
+        let r: Request = serde_json::from_str(r#"{"cmd":"history"}"#).unwrap();
+        assert_eq!(r, Request::History { limit: None });
+        let r: Request = serde_json::from_str(r#"{"cmd":"transfers"}"#).unwrap();
+        assert_eq!(r, Request::Transfers);
     }
 
     #[test]

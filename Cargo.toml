@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
+# O app Tauri tem workspace próprio: compilar o serviço não exige WebKitGTK.
+exclude = ["apps/desktop/src-tauri"]
 members = [
+    "crates/nuvra-app",
     "crates/nuvra-core",
     "crates/nuvra-drive",
     "crates/nuvra-fs",

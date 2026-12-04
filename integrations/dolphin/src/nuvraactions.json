@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Name": "Nuvra",
+        "Description": "Manter na máquina, deixar só na nuvem e liberar espaço",
+        "Icon": "nuvra-cloud",
+        "License": "MIT",
+        "MimeTypes": ["application/octet-stream", "inode/directory"],
+        "EnabledByDefault": true
+    }
+}

@@ -20,6 +20,8 @@ pub struct GuardedTransport {
     root: String,
     inside: Mutex<HashSet<String>>,
     outside: Mutex<HashSet<String>>,
+    /// Sessões de envio abertas por pedidos que passaram pela trava.
+    sessions: Mutex<HashSet<String>>,
 }
 
 /// Resposta sintética devolvida quando a trava recusa (nada saiu da máquina).
@@ -34,6 +36,7 @@ impl GuardedTransport {
             root: test_root_id.to_owned(),
             inside: Mutex::new(inside),
             outside: Mutex::new(HashSet::new()),
+            sessions: Mutex::new(HashSet::new()),
         }
     }
 
@@ -141,13 +144,22 @@ impl GuardedTransport {
         let rest = if let Some(r) = path.strip_prefix(DRIVE_PREFIX) {
             r
         } else if let Some(r) = path.strip_prefix(UPLOAD_PREFIX) {
-            // Envio (prompt 2): criação com pais dentro ou atualização de item dentro.
-            return match (req.method, r.strip_prefix("files").unwrap_or("x")) {
-                (Method::Post, "") if body_parents_inside() => Ok(Check::Pass),
-                (Method::Patch | Method::Put, id)
-                    if id.starts_with('/') && self.is_inside(&id[1..], auth) =>
+            // Envio: criação com pais dentro, atualização de item dentro, ou parte de uma
+            // sessão que a própria trava viu abrir.
+            if let Some(sid) = q.get("upload_id") {
+                return if req.method == Method::Put
+                    && r == "files"
+                    && self.sessions.lock().unwrap().contains(sid)
                 {
                     Ok(Check::Pass)
+                } else {
+                    Err("sessão de envio desconhecida".into())
+                };
+            }
+            return match (req.method, r.strip_prefix("files").unwrap_or("x")) {
+                (Method::Post, "") if body_parents_inside() => Ok(Check::RegisterSession),
+                (Method::Patch, id) if id.starts_with('/') && self.is_inside(&id[1..], auth) => {
+                    Ok(Check::RegisterSession)
                 }
                 _ => Err("envio fora da pasta de testes".into()),
             };
@@ -156,7 +168,9 @@ impl GuardedTransport {
         };
 
         match (req.method, rest) {
-            (Method::Get, "about") | (Method::Get, "changes/startPageToken") => Ok(Check::Pass),
+            (Method::Get, "about")
+            | (Method::Get, "changes/startPageToken")
+            | (Method::Get, "files/generateIds") => Ok(Check::Pass),
             (Method::Get, "changes") => Ok(Check::FilterChanges),
             (Method::Get, "files") => {
                 let query = q.get("q").map(String::as_str).unwrap_or("");
@@ -221,6 +235,7 @@ impl GuardedTransport {
 
 enum Check {
     Pass,
+    RegisterSession,
     MarkListed,
     MarkCreated,
     FilterChanges,
@@ -264,6 +279,19 @@ impl Transport for GuardedTransport {
                         if let Some(id) = f.get("id").and_then(|i| i.as_str()) {
                             self.mark_inside(id);
                         }
+                    }
+                }
+                resp
+            }
+            Check::RegisterSession => {
+                let loc = resp
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                    .and_then(|(_, v)| url::Url::parse(v).ok());
+                if let Some(u) = loc {
+                    if let Some((_, sid)) = u.query_pairs().find(|(k, _)| k == "upload_id") {
+                        self.sessions.lock().unwrap().insert(sid.into_owned());
                     }
                 }
                 resp

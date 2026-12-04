@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Nuvra — mockup para aprovação</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b0e14; --line:#2a3345; --text:#e6eaf2; --muted:#95a0b6; --ac:#8cb6ff; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 'IBM Plex Sans','Noto Sans',sans-serif; }
+    .wrap { display:grid; grid-template-columns: 420px 1fr; gap:40px; padding:32px 40px; max-width:1180px; margin:0 auto; }
+    .faixa { background:#3a2a07; color:#ffd88a; border-bottom:1px solid #6b4e12; padding:10px 40px; font-size:13px; }
+    .faixa strong { color:#fff1d1; }
+    .win { border:1px solid var(--line); border-radius:10px; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.5); background:#11151d; }
+    .win .tit { display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; background:#1b212c; border-bottom:1px solid var(--line); font-size:12.5px; color:var(--muted); }
+    .win .tit .dots { margin-left:auto; display:flex; gap:6px; }
+    .win .tit .dots i { width:12px; height:12px; border-radius:50%; background:#3a4356; display:block; }
+    iframe { display:block; width:420px; height:660px; border:0; }
+    h1 { font:600 26px/1.15 'IBM Plex Sans Condensed','IBM Plex Sans',sans-serif; margin:0 0 6px; }
+    h2 { font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:26px 0 10px; }
+    p { margin:0 0 8px; color:var(--muted); max-width:62ch; }
+    .cen { display:flex; flex-wrap:wrap; gap:8px; }
+    .cen button, .bt { font:inherit; font-size:13px; color:var(--text); background:#181e29; border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
+    .cen button[aria-pressed=true] { border-color:var(--ac); color:var(--ac); }
+    :focus-visible { outline:2px solid #b9d3ff; outline-offset:2px; }
+    .bandeja { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+    .tray { display:flex; gap:14px; align-items:center; background:#1b212c; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+    .tray figure { margin:0; text-align:center; font-size:11px; color:var(--muted); }
+    .tray svg { width:22px; height:22px; display:block; margin:0 auto 4px; }
+    .menuctx { background:#1f2735; border:1px solid var(--line); border-radius:8px; padding:5px; min-width:230px; font-size:13px; }
+    .menuctx div { padding:6px 10px; border-radius:5px; }
+    .menuctx div:first-child { font-weight:600; }
+    .menuctx hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+    .notif { display:flex; gap:10px; background:#1f2735; border:1px solid var(--line); border-radius:10px; padding:12px; max-width:360px; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+    .notif svg { width:22px; height:22px; flex:none; color:#ff7468; }
+    .notif b { display:block; font-size:13px; }
+    .notif span { color:var(--muted); font-size:12.5px; }
+    ul { margin:0; padding-left:18px; color:var(--muted); }
+    li { margin:3px 0; }
+  </style>
+</head>
+<body>
+  <div class="faixa"><strong>Mockup simulado.</strong> Nada aqui fala com o serviço, com o Google ou com seus arquivos. Os dados são inventados para mostrar cada estado. Clique à vontade.</div>
+  <div class="wrap">
+    <div>
+      <div class="win">
+        <div class="tit">Nuvra <span class="dots"><i></i><i></i><i></i></span></div>
+        <iframe id="app" src="../ui/index.html?simulado" title="App Nuvra (simulado)"></iframe>
+      </div>
+    </div>
+    <div>
+      <h1>App do Nuvra — janela pequena normal</h1>
+      <p>A mesma tela vira o app de verdade: só troca a simulação pela ligação com o serviço. A janela segue o tema claro/escuro do Plasma.</p>
+
+      <h2>Estados para conferir</h2>
+      <div class="cen" id="cen">
+        <button data-c="em_dia" aria-pressed="true">Em dia</button>
+        <button data-c="sincronizando">Sincronizando</button>
+        <button data-c="pausado">Pausado</button>
+        <button data-c="erro">Falha no envio</button>
+        <button data-c="desconectado">Conta desconectada</button>
+        <button data-c="avisos">Avisos que pedem escolha</button>
+        <button data-c="sem_servico">Serviço parado</button>
+        <button data-c="vazio">Primeiro uso (vazio)</button>
+      </div>
+      <h2>Tema do Plasma</h2>
+      <div class="cen" id="tema">
+        <button data-t="escuro" aria-pressed="true">Escuro (Breeze escuro)</button>
+        <button data-t="claro">Claro (Breeze)</button>
+      </div>
+      <p style="margin-top:10px">Teste também: engrenagem (configurações), “Pausar” (2, 8 ou 24 h), “Liberar espaço de uma pasta” (prévia + confirmação), filtros do histórico, teclado (Tab, Enter, Esc).</p>
+
+      <h2>Ícone na bandeja (Plasma) e menu do botão direito</h2>
+      <div class="bandeja">
+        <div class="tray" aria-label="Ícones da bandeja">
+          <figure><svg viewBox="0 0 24 24" fill="none" stroke="#57cfa0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m9.5 13.2 1.8 1.8 3.4-3.6"/></svg>em dia</figure>
+          <figure><svg viewBox="0 0 24 24" fill="none" stroke="#8cb6ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M10 12.2h4.2m0 0-1.5-1.5m1.5 1.5-1.5 1.5"/><path d="M14 15.4H9.8m0 0 1.5 1.5m-1.5-1.5 1.5-1.5"/></svg>sincronizando</figure>
+          <figure><svg viewBox="0 0 24 24" fill="none" stroke="#f0b54a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M10.6 11.4v4.2M13.4 11.4v4.2"/></svg>pausado</figure>
+          <figure><svg viewBox="0 0 24 24" fill="none" stroke="#ff7468" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m10.2 11.6 3.6 3.6m0-3.6-3.6 3.6"/></svg>erro / desconectado</figure>
+        </div>
+        <div class="menuctx" aria-label="Menu do botão direito no ícone">
+          <div>Abrir Nuvra</div><hr>
+          <div>Pausar › 2 h · 8 h · 24 h</div>
+          <div>Abrir pasta</div>
+          <div>Drive na web</div><hr>
+          <div>Fechar o app (o serviço continua)</div>
+        </div>
+      </div>
+      <p style="margin-top:10px">Clique esquerdo no ícone abre a janela. Um ícone só, que muda de cor e símbolo com o estado; o X vermelho fica até o problema ser resolvido.</p>
+
+      <h2>Notificação do sistema (repete a cada 1 hora até resolver)</h2>
+      <button class="notif" id="notif">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m10.2 11.6 3.6 3.6m0-3.6-3.6 3.6"/></svg>
+        <div><b>Nuvra: video-aniversario.mp4 não foi enviado</b><span>Clique para ver o motivo.</span></div>
+      </button>
+      <p style="margin-top:8px">Clicar na notificação abre o app já no aviso (experimente: ela muda o app para “Falha no envio” e destaca o aviso).</p>
+
+      <h2>O que este mockup decide</h2>
+      <ul>
+        <li>Topo: estado em uma frase grande, com a linha colorida que enche conforme o progresso medido.</li>
+        <li>“Precisa de você” só aparece quando há algo a resolver; cada aviso tem as próprias ações.</li>
+        <li>“Agora”: transferências com bytes e velocidade medidos (“medindo…” enquanto não há medida).</li>
+        <li>Histórico de 30 dias com filtros: enviados, baixados, liberados, apagados e erros.</li>
+        <li>Engrenagem: conta, pasta, limites de envio e download, liberação automática, fora do backup, iniciar com o sistema, aviso de versão.</li>
+      </ul>
+    </div>
+  </div>
+  <script src="mockup.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Serviço do usuário do Nuvra instalado pelo pacote (/usr/lib/systemd/user/).
+# O pacote NÃO liga o serviço para ninguém: o app liga na primeira abertura
+# (início com o sistema vem marcado) e o usuário pode desligar nas configurações.
+[Unit]
+Description=Nuvra — sincronização do Google Drive
+Documentation=https://github.com/MatheusLarcher/Nuvra
+After=network-online.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nuvrad run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+UMask=0077
+# fusermount3 é setuid e precisa de NoNewPrivileges=no para montar a pasta.
+NoNewPrivileges=no
+
+[Install]
+WantedBy=default.target

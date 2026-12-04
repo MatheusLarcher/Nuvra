@@ -27,7 +27,7 @@ pub enum DbError {
 }
 
 /// Migrações em ordem. A posição + 1 é a versão.
-pub const MIGRATIONS: &[&str] = &[MIGRATION_1];
+pub const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3];
 
 const MIGRATION_1: &str = r#"
 CREATE TABLE meta (
@@ -91,6 +91,52 @@ CREATE TABLE events (
 CREATE TABLE listing_staging (
     id   TEXT PRIMARY KEY,
     json TEXT NOT NULL
+);
+"#;
+
+/// Envio: fila durável, itens que ainda só existem na máquina, estoque de IDs do Drive.
+const MIGRATION_2: &str = r#"
+-- 0 = criado nesta máquina e ainda não existe na nuvem (nunca tratado como "sumiu da nuvem").
+ALTER TABLE items ADD COLUMN remote INTEGER NOT NULL DEFAULT 1;
+-- Nome de arquivo temporário de programa: fica só na máquina, nunca é enviado.
+ALTER TABLE local_state ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0;
+-- Tamanho e data da cópia local no momento do envio conferido.
+ALTER TABLE local_state ADD COLUMN confirmed_size INTEGER;
+ALTER TABLE local_state ADD COLUMN confirmed_mtime_ms INTEGER;
+
+-- Fila de operações remotas. Gravada ANTES de qualquer efeito na nuvem.
+CREATE TABLE ops (
+    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT NOT NULL CHECK (kind IN ('create_folder','upload','move','trash')),
+    item_id     TEXT NOT NULL,
+    state       TEXT NOT NULL DEFAULT 'queued'
+                CHECK (state IN ('queued','awaiting_confirmation','failed')),
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    next_try_ms INTEGER NOT NULL DEFAULT 0,
+    created_ms  INTEGER NOT NULL,
+    last_error  TEXT,
+    payload     TEXT NOT NULL DEFAULT '{}',
+    UNIQUE (kind, item_id)
+);
+CREATE INDEX ops_item ON ops(item_id);
+
+-- IDs gerados pelo Drive para itens criados aqui: identidade definitiva desde a criação,
+-- e repetir a criação depois de uma queda não duplica o arquivo.
+CREATE TABLE id_pool (
+    id         TEXT PRIMARY KEY,
+    created_ms INTEGER NOT NULL
+);
+"#;
+
+/// Pastas fora do backup: aviso e escolha do usuário por pasta (identidade = ID do item).
+const MIGRATION_3: &str = r#"
+CREATE TABLE folder_policy (
+    item_id    TEXT PRIMARY KEY,
+    -- pending = fora do backup, esperando a escolha; keep_out / send = escolha do usuário.
+    decision   TEXT NOT NULL CHECK (decision IN ('pending','keep_out','send')),
+    reason     TEXT NOT NULL CHECK (reason IN ('count','name')),
+    files      INTEGER NOT NULL DEFAULT 0,
+    updated_ms INTEGER NOT NULL
 );
 "#;
 
@@ -243,10 +289,12 @@ pub struct Event {
     pub detail: Option<String>,
 }
 
-/// Item oculto da pasta quando sumiu da nuvem (o estado local fica guardado).
-const VISIBLE: &str = "NOT EXISTS (SELECT 1 FROM local_state s WHERE s.item_id = i.id AND s.delete_state = 'remote_gone')";
+/// Item oculto da pasta quando sumiu da nuvem ou foi apagado aqui e espera a lixeira do
+/// Drive (o estado local fica guardado).
+const VISIBLE: &str =
+    "NOT EXISTS (SELECT 1 FROM local_state s WHERE s.item_id = i.id AND s.delete_state <> 'none')";
 
-pub const ITEM_COLS: &str = "id, parent_id, remote_name, local_name, kind, mime, size, mtime_ms, md5, version, link_target, ino";
+pub const ITEM_COLS: &str = "id, parent_id, remote_name, local_name, kind, mime, size, mtime_ms, md5, version, link_target, ino, remote";
 
 pub fn row_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
     let kind: String = r.get(4)?;
@@ -263,6 +311,7 @@ pub fn row_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
         version: r.get(9)?,
         link_target: r.get(10)?,
         ino: r.get::<_, i64>(11)? as u64,
+        remote: r.get(12)?,
     })
 }
 
@@ -311,7 +360,8 @@ pub fn next_ino(c: &Connection) -> Result<u64> {
 pub fn local_state(c: &Connection, id: &str) -> Result<Option<LocalState>> {
     let mut st = c.prepare_cached(
         "SELECT item_id, presence, pin, created_locally, dirty, confirmed_md5, confirmed_at_ms,
-                delete_state, last_access_ms, error FROM local_state WHERE item_id = ?1",
+                delete_state, last_access_ms, error, local_only, confirmed_size, confirmed_mtime_ms
+         FROM local_state WHERE item_id = ?1",
     )?;
     let row = st
         .query_row([id], |r| {
@@ -326,10 +376,13 @@ pub fn local_state(c: &Connection, id: &str) -> Result<Option<LocalState>> {
                 r.get::<_, String>(7)?,
                 r.get::<_, Option<i64>>(8)?,
                 r.get::<_, Option<String>>(9)?,
+                r.get::<_, bool>(10)?,
+                r.get::<_, Option<i64>>(11)?,
+                r.get::<_, Option<i64>>(12)?,
             ))
         })
         .optional()?;
-    let Some((item_id, pres, pin, cl, dirty, cmd5, cat, del, la, err)) = row else {
+    let Some((item_id, pres, pin, cl, dirty, cmd5, cat, del, la, err, lo, csz, cmt)) = row else {
         return Ok(None);
     };
     Ok(Some(LocalState {
@@ -343,19 +396,24 @@ pub fn local_state(c: &Connection, id: &str) -> Result<Option<LocalState>> {
         delete_state: DeleteState::parse(&del).ok_or_else(|| DbError::Corrupt(del.clone()))?,
         last_access_ms: la,
         error: err,
+        local_only: lo,
+        confirmed_size: csz.map(|v| v.max(0) as u64),
+        confirmed_mtime_ms: cmt,
     }))
 }
 
 pub fn put_local_state(c: &Connection, s: &LocalState) -> Result<()> {
     c.execute(
         "INSERT INTO local_state (item_id, presence, pin, created_locally, dirty, confirmed_md5,
-             confirmed_at_ms, delete_state, last_access_ms, error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             confirmed_at_ms, delete_state, last_access_ms, error, local_only, confirmed_size,
+             confirmed_mtime_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT(item_id) DO UPDATE SET presence = excluded.presence, pin = excluded.pin,
              created_locally = excluded.created_locally, dirty = excluded.dirty,
              confirmed_md5 = excluded.confirmed_md5, confirmed_at_ms = excluded.confirmed_at_ms,
              delete_state = excluded.delete_state, last_access_ms = excluded.last_access_ms,
-             error = excluded.error",
+             error = excluded.error, local_only = excluded.local_only,
+             confirmed_size = excluded.confirmed_size, confirmed_mtime_ms = excluded.confirmed_mtime_ms",
         params![
             s.item_id,
             s.presence.as_str(),
@@ -367,6 +425,9 @@ pub fn put_local_state(c: &Connection, s: &LocalState) -> Result<()> {
             s.delete_state.as_str(),
             s.last_access_ms,
             s.error,
+            s.local_only,
+            s.confirmed_size.map(|v| v as i64),
+            s.confirmed_mtime_ms,
         ],
     )?;
     Ok(())
@@ -383,9 +444,9 @@ pub fn push_event(
         params![crate::now_ms(), kind, item_id, detail],
     )?;
     let seq = c.last_insert_rowid();
-    // Mantém só os últimos 10.000 eventos.
+    // Histórico do app: pelo menos 30 dias, com teto de linhas para não crescer sem fim.
     if seq % 500 == 0 {
-        c.execute("DELETE FROM events WHERE seq <= ?1", [seq - 10_000])?;
+        crate::history::prune(c, crate::now_ms(), 200_000)?;
     }
     Ok(seq)
 }
@@ -413,7 +474,7 @@ pub fn upsert_item(c: &Connection, it: &NewItem) -> Result<Item> {
          ON CONFLICT(id) DO UPDATE SET parent_id = excluded.parent_id, remote_name = excluded.remote_name,
              local_name = excluded.local_name, kind = excluded.kind, mime = excluded.mime,
              size = excluded.size, mtime_ms = excluded.mtime_ms, md5 = excluded.md5,
-             version = excluded.version, link_target = excluded.link_target",
+             version = excluded.version, link_target = excluded.link_target, remote = 1",
         params![
             it.id,
             it.parent_id,
@@ -430,6 +491,104 @@ pub fn upsert_item(c: &Connection, it: &NewItem) -> Result<Item> {
         ],
     )?;
     Ok(item(c, &it.id)?.expect("item recém-gravado"))
+}
+
+/// Grava um item criado nesta máquina (`remote = 0`) com o nome local exato pedido.
+/// O chamador já conferiu que o nome está livre na pasta.
+pub fn insert_local_item(c: &Connection, it: &NewItem, local_name: &str) -> Result<Item> {
+    let ino = next_ino(c)?;
+    c.execute(
+        "INSERT INTO items (id, parent_id, remote_name, local_name, kind, mime, size, mtime_ms, md5,
+             version, link_target, ino, remote)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, NULL, NULL, ?9, 0)",
+        params![
+            it.id,
+            it.parent_id,
+            it.remote_name,
+            local_name,
+            it.kind.as_str(),
+            it.mime,
+            it.size as i64,
+            it.mtime_ms,
+            ino as i64,
+        ],
+    )?;
+    Ok(item(c, &it.id)?.expect("item recém-gravado"))
+}
+
+/// Item (visível ou não) que ocupa `local_name` na pasta.
+pub fn occupant(c: &Connection, parent: &str, local_name: &str) -> Result<Option<Item>> {
+    let mut st = c.prepare_cached(&format!(
+        "SELECT {ITEM_COLS} FROM items WHERE parent_id = ?1 AND local_name = ?2"
+    ))?;
+    Ok(st
+        .query_row(params![parent, local_name], row_item)
+        .optional()?)
+}
+
+/// Todos os filhos (inclusive ocultos).
+pub fn all_children(c: &Connection, parent: &str) -> Result<Vec<Item>> {
+    let mut st = c.prepare_cached(&format!(
+        "SELECT {ITEM_COLS} FROM items WHERE parent_id = ?1 ORDER BY ino"
+    ))?;
+    let rows = st.query_map([parent], row_item)?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+pub fn visible_children_count(c: &Connection, parent: &str) -> Result<u64> {
+    let n: i64 = c.query_row(
+        &format!("SELECT count(*) FROM items i WHERE parent_id = ?1 AND {VISIBLE}"),
+        [parent],
+        |r| r.get(0),
+    )?;
+    Ok(n as u64)
+}
+
+/// Remove o item e o estado local (não mexe em arquivos do cache).
+pub fn delete_item_rows(c: &Connection, id: &str) -> Result<()> {
+    c.execute("DELETE FROM items WHERE id = ?1", [id])?;
+    c.execute("DELETE FROM local_state WHERE item_id = ?1", [id])?;
+    c.execute("DELETE FROM cache_chunks WHERE item_id = ?1", [id])?;
+    c.execute("DELETE FROM ops WHERE item_id = ?1", [id])?;
+    Ok(())
+}
+
+/// Tira um ID reservado do estoque (IDs com mais de 7 dias são descartados).
+pub fn take_pool_id(c: &Connection) -> Result<Option<String>> {
+    let old = crate::now_ms() - 7 * 86_400_000;
+    c.execute("DELETE FROM id_pool WHERE created_ms < ?1", [old])?;
+    let id: Option<String> = c
+        .query_row(
+            "SELECT id FROM id_pool ORDER BY created_ms LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = &id {
+        c.execute("DELETE FROM id_pool WHERE id = ?1", [id])?;
+    }
+    Ok(id)
+}
+
+pub fn pool_size(c: &Connection) -> Result<u64> {
+    let old = crate::now_ms() - 7 * 86_400_000;
+    let n: i64 = c.query_row(
+        "SELECT count(*) FROM id_pool WHERE created_ms >= ?1",
+        [old],
+        |r| r.get(0),
+    )?;
+    Ok(n as u64)
+}
+
+pub fn add_pool_ids(c: &Connection, ids: &[String]) -> Result<()> {
+    let now = crate::now_ms();
+    for id in ids {
+        c.execute(
+            "INSERT OR IGNORE INTO id_pool (id, created_ms) VALUES (?1, ?2)",
+            params![id, now],
+        )?;
+    }
+    Ok(())
 }
 
 fn unique_name(c: &Connection, parent: Option<&str>, id: &str, base: &str) -> Result<String> {
@@ -578,9 +737,11 @@ mod tests {
             let db = Db::open(&p).unwrap();
             db.meta_set("k", "v").unwrap();
         }
-        let v2: &[&str] = &[MIGRATION_1, "ALTER TABLE meta ADD COLUMN extra TEXT;"];
+        let mut v2: Vec<&str> = MIGRATIONS.to_vec();
+        v2.push("ALTER TABLE meta ADD COLUMN extra TEXT;");
+        let known = MIGRATIONS.len() as i64;
         {
-            let db = Db::open_with(&p, v2).unwrap();
+            let db = Db::open_with(&p, &v2).unwrap();
             assert_eq!(db.meta_get("k").unwrap().as_deref(), Some("v"));
         }
         let backups: Vec<_> = std::fs::read_dir(t.path())
@@ -589,7 +750,7 @@ mod tests {
             .filter(|e| {
                 e.file_name()
                     .to_string_lossy()
-                    .starts_with("state.db.bak-v1-")
+                    .starts_with(&format!("state.db.bak-v{known}-"))
             })
             .collect();
         assert_eq!(backups.len(), 1);
@@ -601,7 +762,7 @@ mod tests {
         // Binário antigo não abre banco novo.
         assert!(matches!(
             Db::open(&p),
-            Err(DbError::TooNew { found: 2, known: 1 })
+            Err(DbError::TooNew { found, known: k }) if found == known + 1 && k == known
         ));
     }
 

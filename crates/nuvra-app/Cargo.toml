@@ -1,0 +1,21 @@
+[package]
+name = "nuvra-app"
+description = "Lado nativo do app do Nuvra: retrato do estado, ações, lembretes, bandeja e aviso de versão (sem Tauri)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+nuvra-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+notify-rust = "4"
+resvg = { version = "0.45", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true

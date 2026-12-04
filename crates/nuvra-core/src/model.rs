@@ -138,6 +138,8 @@ pub struct Item {
     /// Para `Link`: ID do Drive que o atalho abre (o próprio item ou o alvo do atalho).
     pub link_target: Option<String>,
     pub ino: u64,
+    /// Já existe na nuvem (`false` = criado aqui, envio pendente).
+    pub remote: bool,
 }
 
 /// Estado local de um item. Ausência de linha = só na nuvem, sem escolha, sem alteração.
@@ -157,6 +159,10 @@ pub struct LocalState {
     /// Momento do último uso local (abertura). Base da liberação automática.
     pub last_access_ms: Option<i64>,
     pub error: Option<String>,
+    /// Temporário de programa (`.part`, `~$…`): fica só na máquina, nunca é enviado.
+    pub local_only: bool,
+    pub confirmed_size: Option<u64>,
+    pub confirmed_mtime_ms: Option<i64>,
 }
 
 impl LocalState {
@@ -172,6 +178,9 @@ impl LocalState {
             delete_state: DeleteState::None,
             last_access_ms: None,
             error: None,
+            local_only: false,
+            confirmed_size: None,
+            confirmed_mtime_ms: None,
         }
     }
 
@@ -182,6 +191,7 @@ impl LocalState {
             || self.pin != Pin::None
             || self.presence != Presence::Cloud
             || self.delete_state == DeleteState::LocalPending
+            || self.local_only
     }
 }
 

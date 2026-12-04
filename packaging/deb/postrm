@@ -1,0 +1,25 @@
+#!/bin/sh
+# Remover ou expurgar o pacote NUNCA apaga arquivos, banco nem a conexão com o Google de
+# nenhum usuário. Só avisa onde eles ficaram.
+set -e
+
+case "$1" in
+  remove|purge)
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+      gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database -q /usr/share/applications || true
+    fi
+    cat <<'EOF'
+Nuvra removido. Nada foi apagado da sua pasta pessoal:
+  ~/Nuvra                 pasta do Google Drive (arquivos e Recuperação)
+  ~/.local/share/nuvra    banco, cache e conexão com o Google (token.json)
+  ~/.config/nuvra         configurações
+Para desconectar a conta, abra https://myaccount.google.com/permissions e remova o Nuvra.
+Apague essas pastas só se tiver certeza de que não precisa mais delas.
+EOF
+    ;;
+esac
+
+exit 0

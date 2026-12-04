@@ -18,6 +18,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 pub const CHUNK: u64 = 4 * 1024 * 1024;
@@ -53,6 +54,8 @@ pub struct Cache {
     cv: Condvar,
     /// Downloads completos em andamento.
     full: Mutex<HashSet<String>>,
+    /// Limite de download e registro de progresso do serviço (ausente em testes).
+    io: std::sync::OnceLock<Arc<crate::transfer::Io>>,
 }
 
 impl Cache {
@@ -69,7 +72,26 @@ impl Cache {
             inflight: Mutex::new(HashSet::new()),
             cv: Condvar::new(),
             full: Mutex::new(HashSet::new()),
+            io: std::sync::OnceLock::new(),
         }))
+    }
+
+    fn chunks_done(&self, id: &str) -> Result<u64, CacheError> {
+        let n: i64 = self.db.conn().query_row(
+            "SELECT count(*) FROM cache_chunks WHERE item_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        Ok(n as u64)
+    }
+
+    /// Passa a respeitar o limite de download e publicar progresso (uma vez, ao iniciar).
+    pub fn attach_io(&self, io: Arc<crate::transfer::Io>) {
+        let _ = self.io.set(io);
+    }
+
+    pub fn provider(&self) -> &Arc<dyn CloudProvider> {
+        &self.provider
     }
 
     pub fn db(&self) -> &Arc<Db> {
@@ -166,6 +188,9 @@ impl Cache {
     fn download_chunk(&self, item: &Item, idx: u64) -> Result<(), CacheError> {
         let start = idx * CHUNK;
         let end = (start + CHUNK).min(item.size);
+        if let Some(io) = self.io.get() {
+            io.download.take(end - start);
+        }
         let bytes = self.provider.download(&item.id, start, end)?;
         let f = self.open_file(item)?;
         f.write_all_at(&bytes, start)?;
@@ -193,10 +218,18 @@ impl Cache {
         Ok(())
     }
 
-    /// Conteúdo completo e conferido na máquina?
+    /// Conteúdo completo na máquina? (conferido com a nuvem, ou alteração local que é a
+    /// versão mais nova e ainda vai subir)
     pub fn is_local(&self, item: &Item) -> bool {
-        matches!(self.db.local_state(&item.id), Ok(Some(s)) if s.presence == Presence::Local)
-            && self.cache_matches(item)
+        match self.db.local_state(&item.id) {
+            Ok(Some(s)) if s.presence == Presence::Local => s.dirty || self.cache_matches(item),
+            _ => false,
+        }
+    }
+
+    /// A cópia local é a versão de trabalho (alterada ou criada aqui, ainda não enviada).
+    pub fn is_working_copy(&self, item: &Item) -> bool {
+        matches!(self.db.local_state(&item.id), Ok(Some(s)) if s.dirty)
     }
 
     fn cache_matches(&self, item: &Item) -> bool {
@@ -217,6 +250,18 @@ impl Cache {
     pub fn read(&self, item: &Item, offset: u64, len: u32) -> Result<Vec<u8>, CacheError> {
         if item.kind != ItemKind::File {
             return Err(CacheError::NotAFile);
+        }
+        if self.is_working_copy(item) {
+            // Tamanho real do arquivo de trabalho (pode estar crescendo agora).
+            let f = File::open(self.path(&item.id)?)?;
+            let size = f.metadata()?.len();
+            if offset >= size || len == 0 {
+                return Ok(Vec::new());
+            }
+            let end = (offset + len as u64).min(size);
+            let mut buf = vec![0u8; (end - offset) as usize];
+            f.read_exact_at(&mut buf, offset)?;
+            return Ok(buf);
         }
         if offset >= item.size || len == 0 {
             return Ok(Vec::new());
@@ -247,6 +292,17 @@ impl Cache {
         let n = Self::chunk_count(item.size);
         let next = Mutex::new(0u64);
         let errors: Mutex<Option<CacheError>> = Mutex::new(None);
+        let have = self.chunks_done(&item.id).unwrap_or(0);
+        let done = AtomicU64::new((have * CHUNK).min(item.size));
+        let progress = self.io.get().map(|io| {
+            io.transfers.start(
+                &item.id,
+                &item.local_name,
+                crate::transfer::Direction::Download,
+                item.size,
+                done.load(Ordering::Relaxed),
+            )
+        });
         std::thread::scope(|s| {
             for _ in 0..PARALLEL.min(n.max(1) as usize) {
                 s.spawn(|| {
@@ -263,9 +319,17 @@ impl Cache {
                         if idx >= n {
                             return;
                         }
+                        let fresh = !self.have_chunk(&item.id, idx).unwrap_or(false);
                         if let Err(e) = self.ensure_chunk(item, idx) {
                             errors.lock().unwrap().get_or_insert(e);
                             return;
+                        }
+                        if fresh {
+                            let len = (item.size - idx * CHUNK).min(CHUNK);
+                            let d = done.fetch_add(len, Ordering::Relaxed) + len;
+                            if let Some(p) = &progress {
+                                p.set_done(d);
+                            }
                         }
                     }
                 });
@@ -299,6 +363,7 @@ impl Cache {
         let mut s = db::local_state(&c, &item.id)?.unwrap_or_else(|| LocalState::new(&item.id));
         s.presence = Presence::Local;
         s.confirmed_md5 = item.md5.clone();
+        s.confirmed_size = Some(item.size);
         s.confirmed_at_ms = Some(crate::now_ms());
         s.error = None;
         db::put_local_state(&c, &s)?;

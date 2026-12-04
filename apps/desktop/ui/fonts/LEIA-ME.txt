@@ -1,0 +1,3 @@
+IBM Plex (Sans, Sans Condensed, Mono) — Copyright © 2017 IBM Corp. com Reserved Font Name "Plex".
+Licença SIL Open Font License 1.1: https://openfontlicense.org
+Empacotadas junto com o app para a tela não depender de fonte instalada nem buscar fonte na internet.

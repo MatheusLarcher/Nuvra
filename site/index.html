@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuvra — Google Drive no Linux como uma pasta comum</title>
+<meta name="description" content="O Nuvra mostra todo o seu Google Drive no gerenciador de arquivos do Linux sem baixar nada, envia o que você coloca na pasta e só tira um arquivo do disco depois que o Google confirma a cópia.">
+<link rel="icon" href="icones/nuvra.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://nuvra.larchertech.com/en/">
+<link rel="alternate" hreflang="pt-BR" href="https://nuvra.larchertech.com/">
+<link rel="stylesheet" href="estilo.css">
+<script src="pasta.js" defer></script>
+</head>
+<body>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<svg width="0" height="0" class="pular" aria-hidden="true">
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-codigo" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5m7-10 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8 12.4 2.7 2.7L16 9.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="topo">
+  <div class="miolo">
+    <a class="marca" href="./"><img src="icones/nuvra.svg" alt="" width="32" height="32">Nuvra</a>
+    <nav aria-label="Principal">
+      <a class="opcional" href="#como-funciona">Como funciona</a>
+      <a href="privacidade.html">Privacidade</a>
+      <a href="en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo">
+  <section class="abertura">
+    <div class="miolo">
+      <div>
+        <h1>Seu Google Drive no Linux, como uma pasta comum.</h1>
+        <p class="lead">O Nuvra mostra todo o seu Drive no gerenciador de arquivos sem baixar nada. Abriu um arquivo, ele baixa. Precisa de espaço, ele tira a cópia do disco só depois que o Google confirma que guardou o arquivo igualzinho.</p>
+        <div class="botoes">
+          <a class="btn btn-principal" href="https://github.com/MatheusLarcher/Nuvra/releases/latest"><svg aria-hidden="true"><use href="#i-baixar"/></svg>Baixar para Linux (.deb)</a>
+          <a class="btn btn-secundario" href="https://github.com/MatheusLarcher/Nuvra"><svg aria-hidden="true"><use href="#i-codigo"/></svg>Ver o código</a>
+        </div>
+        <p class="nota">Kubuntu, Ubuntu e Debian, 64 bits. Gratuito e de código aberto (MIT). Ainda em testes: mantenha outra cópia do que for importante.</p>
+      </div>
+
+      <div>
+        <div class="pasta" role="img" aria-label="Ilustração da pasta do Google Drive no gerenciador de arquivos, com arquivos só na nuvem, na máquina e sendo enviados.">
+          <div class="pasta-barra"><span>Pasta</span><span class="mono">~/Nuvra/Google Drive/Casa</span></div>
+          <ul>
+            <li data-ciclo='[["icones/nuvra-syncing.svg","Enviando"],["icones/nuvra-local.svg","Na máquina"],["icones/nuvra-cloud.svg","Só na nuvem"]]'>
+              <img src="icones/nuvra-syncing.svg" alt=""><span>escritura-apartamento.pdf</span><span class="estado">Enviando</span></li>
+            <li><img src="icones/nuvra-cloud.svg" alt=""><span>Fotos 2019 a 2024</span><span class="estado">Só na nuvem</span></li>
+            <li><img src="icones/nuvra-pinned.svg" alt=""><span>Documentos pessoais</span><span class="estado">Sempre na máquina</span></li>
+            <li><img src="icones/nuvra-local.svg" alt=""><span>orcamento-reforma.ods</span><span class="estado">Na máquina</span></li>
+            <li><img src="icones/nuvra-cloud.svg" alt=""><span>video-casamento.mp4</span><span class="estado">Só na nuvem</span></li>
+          </ul>
+          <div class="pasta-rodape"><span>5 itens</span><span>Abrir um item da nuvem baixa só ele</span></div>
+        </div>
+        <p class="pasta-legenda">Ilustração. Os ícones são os mesmos que o Nuvra mostra no Dolphin.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao" id="como-funciona">
+    <div class="miolo">
+      <h2>Como funciona</h2>
+      <p class="lead">Três passos, do jeito que você já usa pastas.</p>
+      <ol class="passos">
+        <li><h3>Conecte a conta do Google</h3><p>O navegador abre a tela de permissão do próprio Google. O Nuvra nunca vê a sua senha.</p></li>
+        <li><h3>Use a pasta Nuvra</h3><p>Todo o Drive aparece em <code>~/Nuvra</code>. O que só está na nuvem não ocupa disco e baixa quando você abre. O que você põe na pasta é enviado.</p></li>
+        <li><h3>Libere espaço quando quiser</h3><p>Escolha uma pasta e o Nuvra mostra antes quanto espaço volta. Os arquivos continuam lá, com o ícone de nuvem.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo duas">
+      <div>
+        <h2>Na dúvida, o arquivo fica no disco.</h2>
+        <p class="lead">Antes de tirar qualquer cópia do seu computador, o Nuvra confere de novo com o Google. Se algo não bater, nada sai.</p>
+      </div>
+      <ul class="checklist">
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>O arquivo existe no Drive, fora da lixeira, com o mesmo tamanho e a mesma soma de verificação (MD5).</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>A cópia do computador não mudou desde o envio confirmado, e nenhum programa está escrevendo nela.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>Sem internet, conta desconectada, sincronização pausada ou erro: nenhuma cópia é removida.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>Apagado na nuvem com alteração sua pendente: sua versão vai para a pasta Recuperação.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>Conflito entre dois computadores: as duas versões ficam.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo">
+      <h2>Feito para o Linux</h2>
+      <div class="cartoes">
+        <div class="cartao"><h3>Ícones no Dolphin</h3><p>Cada arquivo mostra se está só na nuvem, neste computador ou sendo enviado. O botão direito tem "Manter na máquina", "Deixar só na nuvem" e "Liberar espaço".</p></div>
+        <div class="cartao"><h3>Ícone na bandeja</h3><p>Progresso, pausa por 2, 8 ou 24 horas, limite de velocidade e o histórico dos últimos 30 dias.</p></div>
+        <div class="cartao"><h3>Sem baixar à toa</h3><p>Miniaturas e indexadores não puxam arquivos da nuvem. Abrir uma pasta com mil arquivos baixa zero.</p></div>
+        <div class="cartao"><h3>Pastas pesadas ficam de fora</h3><p><code>node_modules</code>, <code>.git</code>, <code>target</code> e pastas com milhares de arquivos soltos não são enviadas sem você decidir.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao" id="tutorial">
+    <div class="miolo">
+      <h2>Veja funcionando</h2>
+      <!-- GIF tutorial gravado do app real entra aqui (docs/provas.md: gravação pendente). -->
+      <figure class="tutorial"><figcaption>O vídeo curto do app funcionando entra aqui assim que a primeira versão for publicada.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="secao" id="privacidade">
+    <div class="miolo duas">
+      <div>
+        <h2>Seus arquivos vão do seu computador direto para o Google.</h2>
+      </div>
+      <div>
+        <p>O Nuvra roda inteiro no seu computador. Arquivos, nomes de arquivos e a autorização da sua conta não passam por nenhum servidor da LarcherTech, e o app não envia estatísticas de uso. A única conexão fora do Google é a consulta de versão nova no GitHub, que você pode desligar.</p>
+        <p><a href="privacidade.html">Leia a política de privacidade completa</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo">
+      <h2>Perguntas</h2>
+      <details><summary>O Nuvra é do Google?</summary><p>Não. O Nuvra é um app independente da LarcherTech que usa a API pública do Google Drive. Google Drive é marca do Google LLC.</p></details>
+      <details><summary>Por que o Nuvra pede acesso a todo o meu Drive?</summary><p>Para mostrar na pasta os arquivos que já estão na nuvem e enviar os novos. O acesso mais restrito do Google só enxerga arquivos criados pelo próprio app, e aí o seu Drive apareceria vazio.</p></details>
+      <details><summary>Preciso pagar?</summary><p>Não. O Nuvra é gratuito e de código aberto. O espaço de armazenamento é o da sua conta do Google.</p></details>
+      <details><summary>Se eu desinstalar, perco alguma coisa?</summary><p>Não. Remover o pacote não apaga arquivos, configurações nem a conexão com a conta. Para cortar o acesso, use "Desconectar" no app ou a página de permissões da sua Conta do Google.</p></details>
+      <details><summary>Funciona fora do KDE?</summary><p>A pasta e o app funcionam em qualquer área de trabalho com systemd. Os ícones no gerenciador de arquivos são do Dolphin (KDE Plasma 6).</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="miolo">
+    <span>Nuvra, um projeto da LarcherTech. Código sob licença MIT.</span>
+    <nav aria-label="Rodapé">
+      <a href="privacidade.html">Política de privacidade</a>
+      <a href="https://github.com/MatheusLarcher/Nuvra">GitHub</a>
+      <a href="https://github.com/MatheusLarcher/Nuvra/issues">Contato e suporte</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

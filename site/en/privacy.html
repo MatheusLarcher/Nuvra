@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy — Nuvra</title>
+<meta name="description" content="How Nuvra accesses, uses, stores and shares data from your Google account.">
+<link rel="icon" href="../icones/nuvra.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="pt-BR" href="https://nuvra.larchertech.com/privacidade.html">
+<link rel="stylesheet" href="../estilo.css">
+</head>
+<body>
+<a class="pular" href="#content">Skip to content</a>
+<header class="topo">
+  <div class="miolo">
+    <a class="marca" href="./"><img src="../icones/nuvra.svg" alt="" width="32" height="32">Nuvra</a>
+    <nav aria-label="Main">
+      <a href="./">Home</a>
+      <a href="../privacidade.html" hreflang="pt-BR" lang="pt-BR">Português</a>
+    </nav>
+  </div>
+</header>
+
+<main id="content" class="miolo texto">
+  <h1>Privacy policy</h1>
+  <p class="data">Effective December 4, 2026.</p>
+
+  <p>Nuvra is a Linux app made by LarcherTech that shows your Google Drive as a folder on your computer. This policy explains which data from your Google account Nuvra accesses, what it does with it, where it is stored and who it is shared with.</p>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Nuvra runs entirely on your computer. Your files, file names and your account authorization travel only between your computer and Google.</li>
+    <li>LarcherTech runs no server that receives this data and has no access to it.</li>
+    <li>No ads, no selling of data, no usage statistics, no use of your data to train artificial intelligence.</li>
+  </ul>
+
+  <h2>What Nuvra accesses</h2>
+  <p>When you connect, you grant on Google's own screen the scope <code>https://www.googleapis.com/auth/drive</code> (see, edit, create and delete your Google Drive files). With it, Nuvra:</p>
+  <ul>
+    <li>reads the list of files and folders in your Drive (name, parent folder, size, modified date, MD5 checksum and ID) to show them in the folder on your computer;</li>
+    <li>downloads a file's content only when you open it or ask to keep it on your computer;</li>
+    <li>uploads to Drive the files you add or change in the Nuvra folder;</li>
+    <li>moves to the Drive trash what you deleted in the folder. Large batches wait for your confirmation. Nuvra never empties the trash and never deletes permanently;</li>
+    <li>checks Drive again before removing a local copy, to confirm the file is still there, unchanged.</li>
+  </ul>
+  <p>Nuvra does not request or store your name, email address, contacts or any other Google Account data beyond Drive.</p>
+  <p>Why this scope: Google offers a narrower scope that only sees files created by the app itself. With it, the files you already have in Drive would not appear, so Nuvra requests full Drive access and nothing else.</p>
+
+  <h2>Where data is stored</h2>
+  <table>
+    <thead><tr><th>What</th><th>Where (on your computer)</th></tr></thead>
+    <tbody>
+      <tr><td>Account authorization (Google token)</td><td><code>~/.local/share/nuvra/token.json</code>, readable only by your system user. Never written to logs.</td></tr>
+      <tr><td>File list, states and 30-day history</td><td><code>~/.local/share/nuvra/state.db</code></td></tr>
+      <tr><td>Downloaded file contents</td><td>In the <code>~/Nuvra</code> folder and the cache in <code>~/.local/share/nuvra</code></td></tr>
+      <tr><td>Settings</td><td><code>~/.config/nuvra</code></td></tr>
+    </tbody>
+  </table>
+  <p>Any program running as your user can read these files, as with other sync apps on Linux. Protect your computer account with a password.</p>
+
+  <h2>What Nuvra connects to</h2>
+  <ul>
+    <li><strong>Google</strong> (<code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>, <code>www.googleapis.com</code>): to sign in and use Drive. Google's use of this data follows the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li>
+    <li><strong>GitHub</strong> (<code>api.github.com</code>): once a day, to check whether a new Nuvra version exists. The request carries only the app name and installed version; as with any internet request, GitHub receives your IP address. You can turn this check off in the app settings. Installing a new version is always your decision.</li>
+  </ul>
+  <p>No data from your Google account is shared, sold or transferred to third parties.</p>
+
+  <h2>Limited Use of Google user data</h2>
+  <p>Nuvra's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google Drive data is used only to provide the Nuvra features described above, which are visible in the app.</p>
+
+  <h2>How to delete your data</h2>
+  <ul>
+    <li><strong>Disconnect:</strong> the "Desconectar" (Disconnect) button in the app revokes the authorization with Google and deletes <code>token.json</code> from your computer.</li>
+    <li><strong>Through Google:</strong> you can also revoke access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+    <li><strong>Local data:</strong> delete the <code>~/.local/share/nuvra</code> and <code>~/.config/nuvra</code> folders. The <code>~/Nuvra</code> folder holds your files: delete only what you no longer want.</li>
+    <li>Uninstalling the package does not delete any of this, on purpose, so you don't lose files.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>All connections to Google and GitHub use HTTPS. Sign-in uses Google's desktop-app flow with PKCE: you type your password only on Google's website, never in Nuvra. Nuvra's source code is open and can be reviewed at <a href="https://github.com/MatheusLarcher/Nuvra">github.com/MatheusLarcher/Nuvra</a>.</p>
+
+  <h2>Children</h2>
+  <p>Nuvra is not directed at children under 13 and collects no data from anyone for LarcherTech.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If this policy changes, the new version is published on this page with an updated date. Changes to what is accessed only take effect after you authorize again on Google.</p>
+
+  <h2>Contact</h2>
+  <p>Privacy questions and requests: open an issue at <a href="https://github.com/MatheusLarcher/Nuvra/issues">github.com/MatheusLarcher/Nuvra/issues</a>.</p>
+</main>
+
+<footer class="rodape">
+  <div class="miolo">
+    <span>Nuvra, a LarcherTech project.</span>
+    <nav aria-label="Footer"><a href="./">Home</a><a href="https://github.com/MatheusLarcher/Nuvra">GitHub</a></nav>
+  </div>
+</footer>
+</body>
+</html>

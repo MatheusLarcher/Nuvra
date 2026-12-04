@@ -2,10 +2,16 @@
 
 use crate::account::Account;
 use crate::service::Service;
+use nuvra_core::cache::Cache;
 use nuvra_core::index::{IndexError, sync_once};
+use nuvra_core::localtree::{LocalFiles, LocalTree};
 use nuvra_core::log;
 use nuvra_core::model::AccountState;
+use nuvra_core::provider::CloudProvider;
 use nuvra_core::provider::ProviderError;
+use nuvra_core::release::{Gate, Releaser};
+use nuvra_core::sync::{Engine, EngineConfig};
+use nuvra_core::trash::Disposal;
 use nuvra_drive::drive::{DriveClient, TokenSource};
 use nuvra_drive::oauth::AuthError;
 use std::sync::Arc;
@@ -45,7 +51,72 @@ pub fn drive_client(acc: &Arc<Account>) -> Arc<DriveClient> {
 pub fn start(svc: &Arc<Service>) -> Workers {
     let mut handles = Vec::new();
     let client = svc.account.as_ref().map(drive_client);
+    let mut tree = None;
     if let Some(c) = client.clone() {
+        let provider: Arc<dyn CloudProvider> = c.clone();
+        match Cache::new(svc.paths.cache_dir(), svc.db.clone(), provider.clone()) {
+            Ok(cache) => {
+                cache.attach_io(svc.io.clone());
+                let files = Arc::new(LocalFiles::default());
+                let disposal = Disposal {
+                    trash_root: Disposal::home_trash(),
+                    recovery_dir: svc.config.recovery_dir(),
+                };
+                let t = LocalTree::new(
+                    svc.db.clone(),
+                    cache.clone(),
+                    files.clone(),
+                    disposal.clone(),
+                    svc.config.google_mount(),
+                    svc.config.settle_ms,
+                );
+                let releaser = Arc::new(Releaser::new(
+                    svc.db.clone(),
+                    provider.clone(),
+                    cache.clone(),
+                    files.clone(),
+                    release_gate(svc.db.clone()),
+                    {
+                        let policy = nuvra_core::loose::LoosePolicy::from_config(&svc.config);
+                        Arc::new(move |c, it| policy.is_excluded(c, it))
+                    },
+                ));
+                let n = releaser.recover();
+                if n > 0 {
+                    log::info(&format!("liberação interrompida concluída: {n} arquivos"));
+                }
+                let engine = Arc::new(
+                    Engine::new(
+                        svc.db.clone(),
+                        provider,
+                        cache,
+                        files,
+                        disposal,
+                        EngineConfig::from_config(&svc.config),
+                    )
+                    .with_io(&svc.io),
+                );
+                let _ = svc.runtime.set(crate::service::Runtime {
+                    releaser: releaser.clone(),
+                });
+                let s3 = svc.clone();
+                handles.push(
+                    std::thread::Builder::new()
+                        .name("liberacao".into())
+                        .spawn(move || release_loop(&s3, &releaser))
+                        .expect("thread de liberação"),
+                );
+                tree = Some(t);
+                let s2 = svc.clone();
+                handles.push(
+                    std::thread::Builder::new()
+                        .name("envio".into())
+                        .spawn(move || queue_loop(&s2, &engine))
+                        .expect("thread de envio"),
+                );
+            }
+            Err(e) => log::error(&format!("cache indisponível: {e}")),
+        }
         let svc = svc.clone();
         handles.push(
             std::thread::Builder::new()
@@ -54,8 +125,82 @@ pub fn start(svc: &Arc<Service>) -> Workers {
                 .expect("thread de consulta"),
         );
     }
-    let mount = crate::mount::start(svc, client);
+    let mount = crate::mount::start(svc, tree);
     Workers { handles, mount }
+}
+
+/// Liberação só com sincronização ativa e conta conectada (conferido de novo antes de cada
+/// remoção).
+pub fn release_gate(db: Arc<nuvra_core::db::Db>) -> Gate {
+    Arc::new(move || {
+        if crate::service::paused_until(&db).is_some_and(|t| t > nuvra_core::now_ms()) {
+            return Err("sincronização pausada".into());
+        }
+        let state = db
+            .meta_get("account_state")
+            .ok()
+            .flatten()
+            .map(|s| AccountState::parse(&s))
+            .unwrap_or(AccountState::None);
+        if state != AccountState::Connected {
+            return Err("conta desconectada".into());
+        }
+        Ok(())
+    })
+}
+
+/// A cada 10 minutos: liberação automática por tempo sem uso, "só na nuvem" depois do uso, e
+/// download do que está marcado "manter na máquina" e ainda não chegou.
+fn release_loop(svc: &Service, releaser: &Releaser) {
+    let mut next = Instant::now() + Duration::from_secs(60);
+    while !svc.stop.load(Ordering::Relaxed) {
+        if Instant::now() < next {
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        next = Instant::now() + Duration::from_secs(600);
+        if svc.paused() || svc.account_state() != AccountState::Connected {
+            continue;
+        }
+        let rep = releaser.auto_pass(svc.auto_release_days());
+        if rep.released > 0 {
+            log::info(&format!("liberação automática: {} arquivos", rep.released));
+        }
+        for it in releaser.pinned_missing() {
+            if svc.stop.load(Ordering::Relaxed) || svc.paused() {
+                break;
+            }
+            if let Err(e) = releaser.cache().download_all(&it) {
+                let _ = svc
+                    .db
+                    .push_event("download_failed", Some(&it.id), Some(&e.to_string()));
+            }
+        }
+    }
+}
+
+/// Executa a fila (envio, pastas, movimentos, lixeira). Pausado ou desconectado: nada sai.
+fn queue_loop(svc: &Service, engine: &Engine) {
+    let mut last_error: Option<String> = None;
+    while !svc.stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(1_000));
+        if svc.paused() || svc.account_state() != AccountState::Connected {
+            continue;
+        }
+        match engine.run_once() {
+            Ok(_) => {
+                last_error = None;
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                if last_error.as_deref() != Some(msg.as_str()) {
+                    log::warn(&format!("fila de envio: {msg}"));
+                    let _ = svc.db.push_event("queue_error", None, Some(&msg));
+                    last_error = Some(msg);
+                }
+            }
+        }
+    }
 }
 
 /// Consulta a cada `poll_seconds`. Pausado ou desconectado: não consulta nada.
@@ -102,7 +247,6 @@ fn poll_loop(svc: &Service, client: &DriveClient) {
 
 /// Cota do Drive para o `statfs` da pasta (a cada 10 minutos).
 fn refresh_quota(svc: &Service, client: &DriveClient, last: &mut Option<Instant>) {
-    use nuvra_core::provider::CloudProvider;
     if last.is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
         return;
     }

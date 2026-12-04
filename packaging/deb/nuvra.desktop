@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nuvra
+GenericName=Google Drive
+Comment=Pasta do Google Drive com cópia segura e espaço livre no disco
+Exec=nuvra
+Icon=nuvra
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+Keywords=google;drive;nuvem;backup;sincronizar;
+StartupNotify=true

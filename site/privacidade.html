@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade — Nuvra</title>
+<meta name="description" content="Como o Nuvra acessa, usa, guarda e compartilha os dados da sua conta do Google.">
+<link rel="icon" href="icones/nuvra.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://nuvra.larchertech.com/en/privacy.html">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<header class="topo">
+  <div class="miolo">
+    <a class="marca" href="./"><img src="icones/nuvra.svg" alt="" width="32" height="32">Nuvra</a>
+    <nav aria-label="Principal">
+      <a href="./">Início</a>
+      <a href="en/privacy.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" class="miolo texto">
+  <h1>Política de privacidade</h1>
+  <p class="data">Em vigor desde 4 de dezembro de 2026.</p>
+
+  <p>O Nuvra é um app para Linux, feito pela LarcherTech, que mostra o seu Google Drive como uma pasta no computador. Esta política explica quais dados da sua conta do Google o Nuvra acessa, o que faz com eles, onde ficam e com quem são compartilhados.</p>
+
+  <h2>Resumo</h2>
+  <ul>
+    <li>O Nuvra roda inteiro no seu computador. Seus arquivos, nomes de arquivos e a autorização da sua conta trafegam só entre o seu computador e o Google.</li>
+    <li>A LarcherTech não tem servidor que receba esses dados e não tem acesso a eles.</li>
+    <li>Sem anúncios, sem venda de dados, sem estatísticas de uso, sem uso dos seus dados para treinar inteligência artificial.</li>
+  </ul>
+
+  <h2>O que o Nuvra acessa</h2>
+  <p>Ao conectar, você autoriza no próprio Google o acesso <code>https://www.googleapis.com/auth/drive</code> (ver, editar, criar e excluir arquivos do Google Drive). Com ele, o Nuvra:</p>
+  <ul>
+    <li>lê a lista de arquivos e pastas do Drive (nome, pasta, tamanho, data de alteração, soma de verificação MD5 e identificador) para mostrá-los na pasta do computador;</li>
+    <li>baixa o conteúdo de um arquivo só quando você o abre ou pede para mantê-lo no computador;</li>
+    <li>envia para o Drive os arquivos que você coloca ou altera na pasta Nuvra;</li>
+    <li>move para a lixeira do Drive o que você apagou na pasta. Lotes grandes esperam a sua confirmação. O Nuvra nunca esvazia a lixeira nem exclui de vez;</li>
+    <li>consulta o Drive de novo antes de remover uma cópia local, para confirmar que o arquivo continua lá, igual.</li>
+  </ul>
+  <p>O Nuvra não pede nem guarda o seu nome, e-mail, contatos ou qualquer outro dado da Conta do Google além do Drive.</p>
+  <p>Para que serve cada acesso: o Google oferece um acesso mais restrito, que enxerga só arquivos criados pelo próprio app. Com ele, os arquivos que você já tem no Drive não apareceriam, por isso o Nuvra pede o acesso completo ao Drive e nenhum outro.</p>
+
+  <h2>Onde os dados ficam</h2>
+  <table>
+    <thead><tr><th>O quê</th><th>Onde (no seu computador)</th></tr></thead>
+    <tbody>
+      <tr><td>Autorização da conta (token do Google)</td><td><code>~/.local/share/nuvra/token.json</code>, legível só pelo seu usuário do sistema. Nunca é gravada em log.</td></tr>
+      <tr><td>Lista de arquivos, estados e histórico de 30 dias</td><td><code>~/.local/share/nuvra/state.db</code></td></tr>
+      <tr><td>Conteúdo baixado dos arquivos</td><td>Na pasta <code>~/Nuvra</code> e no cache em <code>~/.local/share/nuvra</code></td></tr>
+      <tr><td>Configurações</td><td><code>~/.config/nuvra</code></td></tr>
+    </tbody>
+  </table>
+  <p>Qualquer programa que rode com o seu usuário consegue ler esses arquivos, como acontece com outros apps de sincronização no Linux. Proteja a sua conta do computador com senha.</p>
+
+  <h2>Com quem o Nuvra se conecta</h2>
+  <ul>
+    <li><strong>Google</strong> (<code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>, <code>www.googleapis.com</code>): para entrar na conta e usar o Drive. O uso desses dados pelo Google segue a <a href="https://policies.google.com/privacy">política de privacidade do Google</a>.</li>
+    <li><strong>GitHub</strong> (<code>api.github.com</code>): uma vez por dia, para saber se existe versão nova do Nuvra. O pedido leva só o identificador do app e a versão instalada; como em qualquer acesso à internet, o GitHub recebe o seu endereço IP. Você pode desligar essa consulta nas configurações do app. Baixar a versão nova é sempre decisão sua.</li>
+  </ul>
+  <p>Nenhum dado da sua conta do Google é compartilhado, vendido ou transferido para terceiros.</p>
+
+  <h2>Uso limitado dos dados do Google</h2>
+  <p>O uso e a transferência, pelo Nuvra, de informações recebidas das APIs do Google para qualquer outro app seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado. Os dados do Google Drive são usados só para oferecer as funções do Nuvra descritas acima, que você vê no app.</p>
+
+  <h2>Como apagar os seus dados</h2>
+  <ul>
+    <li><strong>Desconectar:</strong> o botão "Desconectar" no app cancela a autorização junto ao Google e apaga o <code>token.json</code> do computador.</li>
+    <li><strong>Pelo Google:</strong> você também pode cancelar o acesso em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+    <li><strong>Dados locais:</strong> apague as pastas <code>~/.local/share/nuvra</code> e <code>~/.config/nuvra</code>. A pasta <code>~/Nuvra</code> tem os seus arquivos: apague só o que você não quer mais.</li>
+    <li>Desinstalar o pacote não apaga nada disso, de propósito, para você não perder arquivos.</li>
+  </ul>
+
+  <h2>Segurança</h2>
+  <p>Toda conexão com o Google e com o GitHub usa HTTPS. A entrada na conta usa o fluxo do Google para apps de computador com PKCE: você digita a senha só no site do Google, nunca no Nuvra. O código do Nuvra é aberto e pode ser conferido em <a href="https://github.com/MatheusLarcher/Nuvra">github.com/MatheusLarcher/Nuvra</a>.</p>
+
+  <h2>Crianças</h2>
+  <p>O Nuvra não é direcionado a menores de 13 anos e não coleta dados de ninguém para a LarcherTech.</p>
+
+  <h2>Mudanças nesta política</h2>
+  <p>Se esta política mudar, a nova versão é publicada nesta página com a data atualizada. Mudanças no que é acessado só valem depois que você autorizar de novo no Google.</p>
+
+  <h2>Contato</h2>
+  <p>Dúvidas e pedidos sobre privacidade: abra um chamado em <a href="https://github.com/MatheusLarcher/Nuvra/issues">github.com/MatheusLarcher/Nuvra/issues</a>.</p>
+</main>
+
+<footer class="rodape">
+  <div class="miolo">
+    <span>Nuvra, um projeto da LarcherTech.</span>
+    <nav aria-label="Rodapé"><a href="./">Início</a><a href="https://github.com/MatheusLarcher/Nuvra">GitHub</a></nav>
+  </div>
+</footer>
+</body>
+</html>

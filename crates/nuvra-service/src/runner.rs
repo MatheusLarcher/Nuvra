@@ -37,14 +37,13 @@ fn run_inner(paths: Paths) -> Result<(), String> {
     let config = Config::load(&paths.config()).map_err(|e| e.to_string())?;
     let db = Arc::new(Db::open(&paths.db()).map_err(|e| e.to_string())?);
     let account = crate::account::Account::from_config(&paths, &config, db.clone());
-    let svc = Arc::new(Service {
-        paths: paths.clone(),
+    let svc = Arc::new(Service::new(
+        paths.clone(),
         config,
-        db: db.clone(),
-        stop: stop.clone(),
+        db.clone(),
+        stop.clone(),
         account,
-        mounted: AtomicBool::new(false),
-    });
+    ));
     let _ = db.push_event("service_started", None, None);
 
     {

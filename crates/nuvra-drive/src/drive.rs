@@ -1,4 +1,4 @@
-//! Cliente da API do Google Drive v3 (só leitura nesta etapa: listar, mudanças, baixar).
+//! Cliente da API do Google Drive v3: listar, mudanças, baixar e enviar (retomável).
 //!
 //! Novas tentativas com espera crescente (`min(2^n s + até 1 s, 64 s)`) para 429, 403 de
 //! limite de chamadas e 5xx, como recomenda o Google. 401 renova o acesso uma vez.
@@ -7,7 +7,10 @@ use crate::guard::GuardedTransport;
 use crate::transport::{HttpRequest, HttpResponse, Method, Transport};
 use nuvra_core::db::NewItem;
 use nuvra_core::model::ItemKind;
-use nuvra_core::provider::{Change, ChangesPage, CloudProvider, ListPage, ProviderError, Quota};
+use nuvra_core::provider::{
+    Change, ChangesPage, CloudProvider, ListPage, ProviderError, Quota, RemoteFile, UploadStatus,
+    UploadTarget,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -97,6 +100,15 @@ impl DriveClient {
 
     /// Envia com autenticação e novas tentativas. Devolve só respostas 2xx (ou 206).
     pub fn call(&self, req: HttpRequest) -> Result<HttpResponse, ProviderError> {
+        self.call_accept(req, &[])
+    }
+
+    /// Como `call`, mas devolve também os status em `accept` (ex.: 308 do envio retomável).
+    pub fn call_accept(
+        &self,
+        req: HttpRequest,
+        accept: &[u16],
+    ) -> Result<HttpResponse, ProviderError> {
         let mut renewed = false;
         let mut attempt = 0u32;
         loop {
@@ -114,6 +126,12 @@ impl DriveClient {
             };
             match resp.status {
                 200..=299 => return Ok(resp),
+                s if accept.contains(&s) => return Ok(resp),
+                crate::guard::REFUSED_STATUS => {
+                    return Err(ProviderError::Refused(
+                        reason_message(&resp.body).unwrap_or_else(|| "trava de testes".into()),
+                    ));
+                }
                 401 if !renewed => {
                     renewed = true;
                     self.tokens.invalidate();
@@ -130,6 +148,10 @@ impl DriveClient {
                     self.backoff(&mut attempt);
                 }
                 404 => return Err(ProviderError::NotFound),
+                409 => return Err(ProviderError::AlreadyExists),
+                400 if reason(&resp.body).as_deref() == Some("fileIdInUse") => {
+                    return Err(ProviderError::AlreadyExists);
+                }
                 403 => {
                     return Err(ProviderError::Forbidden(
                         reason(&resp.body).unwrap_or_else(|| "403".into()),
@@ -213,6 +235,45 @@ impl DriveClient {
     }
 }
 
+impl DriveClient {
+    fn put_session(
+        &self,
+        session: &str,
+        range: String,
+        body: Vec<u8>,
+    ) -> Result<UploadStatus, ProviderError> {
+        if !valid_session(session) {
+            return Err(ProviderError::SessionExpired);
+        }
+        let mut req =
+            HttpRequest::new(Method::Put, session.to_owned()).header("Content-Range", range);
+        req.body = Some(body);
+        let resp = match self.call_accept(req, &[308]) {
+            Ok(r) => r,
+            Err(ProviderError::NotFound) => return Err(ProviderError::SessionExpired),
+            Err(ProviderError::Protocol(s)) if s == "HTTP 410" => {
+                return Err(ProviderError::SessionExpired);
+            }
+            // Trava de testes sem registro da sessão (ex.: depois de reiniciar): nova sessão.
+            Err(ProviderError::Refused(_)) => return Err(ProviderError::SessionExpired),
+            Err(e) => return Err(e),
+        };
+        if resp.status == 308 {
+            let have = resp
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("range"))
+                .and_then(|(_, v)| v.strip_prefix("bytes=0-"))
+                .and_then(|n| n.parse::<u64>().ok())
+                .map(|n| n + 1)
+                .unwrap_or(0);
+            return Ok(UploadStatus::Incomplete(have));
+        }
+        let root = self.real_root()?;
+        Ok(UploadStatus::Done(parse_file(&resp.body, &root)?))
+    }
+}
+
 fn nuvra_drive_jitter() -> u64 {
     crate::oauth::random_bytes::<2>()
         .map(|b| u16::from_le_bytes(b) as u64 % 1001)
@@ -231,6 +292,35 @@ fn reason(body: &[u8]) -> Option<String> {
             .take(60)
             .collect(),
     )
+}
+
+fn reason_message(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    Some(
+        v.pointer("/error/message")?
+            .as_str()?
+            .chars()
+            .take(200)
+            .collect(),
+    )
+}
+
+pub const UPLOAD_API: &str = "https://www.googleapis.com/upload/drive/v3";
+
+/// A URL de sessão tem que ser do próprio Google: o token vai junto em cada parte.
+fn valid_session(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host_str() == Some("www.googleapis.com")
+            && u.path().starts_with("/upload/drive/v3/files")
+    })
+}
+
+fn parse_file(body: &[u8], root: &str) -> Result<NewItem, ProviderError> {
+    let f: DriveFile =
+        serde_json::from_slice(body).map_err(|_| ProviderError::Protocol("JSON".into()))?;
+    f.to_item(root)
+        .ok_or_else(|| ProviderError::Protocol("ID inválido".into()))
 }
 
 fn retryable(status: u16, body: &[u8]) -> bool {
@@ -542,6 +632,142 @@ impl CloudProvider for DriveClient {
                 "download com tamanho inesperado".into(),
             )),
         }
+    }
+
+    fn generate_ids(&self, count: u32) -> Result<Vec<String>, ProviderError> {
+        #[derive(Deserialize)]
+        struct Ids {
+            ids: Vec<String>,
+        }
+        let n = count.clamp(1, 1000).to_string();
+        let ids: Ids = self.get_json(self.url(
+            "/files/generateIds",
+            &[("count", &n), ("space", "drive"), ("type", "files")],
+        ))?;
+        Ok(ids.ids.into_iter().filter(|i| valid_id(i)).collect())
+    }
+
+    fn get(&self, id: &str) -> Result<RemoteFile, ProviderError> {
+        if !valid_id(id) {
+            return Err(ProviderError::Protocol("ID inválido".into()));
+        }
+        let root = self.real_root()?;
+        let f: DriveFile =
+            self.get_json(self.url(&format!("/files/{id}"), &[("fields", FILE_FIELDS)]))?;
+        let trashed = f.trashed;
+        let item = f
+            .to_item(&root)
+            .ok_or_else(|| ProviderError::Protocol("ID inválido".into()))?;
+        Ok(RemoteFile { item, trashed })
+    }
+
+    fn create_folder(&self, id: &str, parent: &str, name: &str) -> Result<NewItem, ProviderError> {
+        if !valid_id(id) || !valid_id(parent) {
+            return Err(ProviderError::Protocol("ID inválido".into()));
+        }
+        let root = self.real_root()?;
+        let req = HttpRequest::new(Method::Post, self.url("/files", &[("fields", FILE_FIELDS)]))
+            .json(&serde_json::json!({
+                "id": id, "name": name, "mimeType": FOLDER_MIME, "parents": [parent]
+            }));
+        parse_file(&self.call(req)?.body, &root)
+    }
+
+    fn start_upload(&self, target: &UploadTarget, size: u64) -> Result<String, ProviderError> {
+        let base = self.base.replace("/drive/v3", "/upload/drive/v3");
+        let req = match target {
+            UploadTarget::New { id, parent, name } => {
+                if !valid_id(id) || !valid_id(parent) {
+                    return Err(ProviderError::Protocol("ID inválido".into()));
+                }
+                let mut u = url::Url::parse(&format!("{base}/files")).expect("URL");
+                u.query_pairs_mut()
+                    .append_pair("uploadType", "resumable")
+                    .append_pair("fields", FILE_FIELDS);
+                HttpRequest::new(Method::Post, String::from(u))
+                    .json(&serde_json::json!({ "id": id, "name": name, "parents": [parent] }))
+            }
+            UploadTarget::Existing { id } => {
+                if !valid_id(id) {
+                    return Err(ProviderError::Protocol("ID inválido".into()));
+                }
+                let mut u = url::Url::parse(&format!("{base}/files/{id}")).expect("URL");
+                u.query_pairs_mut()
+                    .append_pair("uploadType", "resumable")
+                    .append_pair("fields", FILE_FIELDS);
+                HttpRequest::new(Method::Patch, String::from(u)).json(&serde_json::json!({}))
+            }
+        }
+        .header("X-Upload-Content-Length", size.to_string())
+        .header("X-Upload-Content-Type", "application/octet-stream");
+        let resp = self.call(req)?;
+        let loc = resp
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| v.clone())
+            .ok_or_else(|| ProviderError::Protocol("sessão sem endereço".into()))?;
+        if !valid_session(&loc) {
+            return Err(ProviderError::Protocol(
+                "endereço de sessão inesperado".into(),
+            ));
+        }
+        Ok(loc)
+    }
+
+    fn upload_status(&self, session: &str, size: u64) -> Result<UploadStatus, ProviderError> {
+        self.put_session(session, format!("bytes */{size}"), Vec::new())
+    }
+
+    fn upload_chunk(
+        &self,
+        session: &str,
+        offset: u64,
+        data: &[u8],
+        size: u64,
+    ) -> Result<UploadStatus, ProviderError> {
+        let range = if data.is_empty() {
+            format!("bytes */{size}")
+        } else {
+            format!("bytes {offset}-{}/{size}", offset + data.len() as u64 - 1)
+        };
+        self.put_session(session, range, data.to_vec())
+    }
+
+    fn move_item(
+        &self,
+        id: &str,
+        name: &str,
+        add_parent: Option<&str>,
+        remove_parent: Option<&str>,
+    ) -> Result<NewItem, ProviderError> {
+        if !valid_id(id) || add_parent.is_some_and(|p| !valid_id(p)) {
+            return Err(ProviderError::Protocol("ID inválido".into()));
+        }
+        let root = self.real_root()?;
+        let mut q = vec![("fields", FILE_FIELDS)];
+        if let Some(a) = add_parent {
+            q.push(("addParents", a));
+        }
+        if let Some(r) = remove_parent.filter(|r| valid_id(r)) {
+            q.push(("removeParents", r));
+        }
+        let req = HttpRequest::new(Method::Patch, self.url(&format!("/files/{id}"), &q))
+            .json(&serde_json::json!({ "name": name }));
+        parse_file(&self.call(req)?.body, &root)
+    }
+
+    fn trash(&self, id: &str) -> Result<(), ProviderError> {
+        if !valid_id(id) {
+            return Err(ProviderError::Protocol("ID inválido".into()));
+        }
+        let req = HttpRequest::new(
+            Method::Patch,
+            self.url(&format!("/files/{id}"), &[("fields", "id,trashed")]),
+        )
+        .json(&serde_json::json!({ "trashed": true }));
+        self.call(req)?;
+        Ok(())
     }
 
     fn quota(&self) -> Result<Quota, ProviderError> {

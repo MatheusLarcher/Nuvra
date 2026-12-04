@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuvra — Google Drive on Linux as a regular folder</title>
+<meta name="description" content="Nuvra shows your whole Google Drive in the Linux file manager without downloading it, uploads what you put in the folder, and only removes a local copy after Google confirms it has an exact copy.">
+<link rel="icon" href="../icones/nuvra.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="pt-BR" href="https://nuvra.larchertech.com/">
+<link rel="alternate" hreflang="en" href="https://nuvra.larchertech.com/en/">
+<link rel="stylesheet" href="../estilo.css">
+<script src="../pasta.js" defer></script>
+</head>
+<body>
+<a class="pular" href="#content">Skip to content</a>
+<svg width="0" height="0" class="pular" aria-hidden="true">
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-codigo" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5m7-10 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8 12.4 2.7 2.7L16 9.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="topo">
+  <div class="miolo">
+    <a class="marca" href="./"><img src="../icones/nuvra.svg" alt="" width="32" height="32">Nuvra</a>
+    <nav aria-label="Main">
+      <a class="opcional" href="#how-it-works">How it works</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="../" hreflang="pt-BR" lang="pt-BR">Português</a>
+    </nav>
+  </div>
+</header>
+
+<main id="content">
+  <section class="abertura">
+    <div class="miolo">
+      <div>
+        <h1>Your Google Drive on Linux, as a regular folder.</h1>
+        <p class="lead">Nuvra shows your whole Drive in the file manager without downloading anything. Open a file and it downloads. Need disk space? It removes the local copy only after Google confirms it stored the exact same file.</p>
+        <div class="botoes">
+          <a class="btn btn-principal" href="https://github.com/MatheusLarcher/Nuvra/releases/latest"><svg aria-hidden="true"><use href="#i-baixar"/></svg>Download for Linux (.deb)</a>
+          <a class="btn btn-secundario" href="https://github.com/MatheusLarcher/Nuvra"><svg aria-hidden="true"><use href="#i-codigo"/></svg>View the source</a>
+        </div>
+        <p class="nota">Kubuntu, Ubuntu and Debian, 64-bit. Free and open source (MIT). The app itself is in Portuguese. Still in testing: keep another copy of anything important.</p>
+      </div>
+
+      <div>
+        <div class="pasta" role="img" aria-label="Illustration of the Google Drive folder in the file manager, with files only in the cloud, on this computer and being uploaded.">
+          <div class="pasta-barra"><span>Folder</span><span class="mono">~/Nuvra/Google Drive/Home</span></div>
+          <ul>
+            <li data-ciclo='[["../icones/nuvra-syncing.svg","Uploading"],["../icones/nuvra-local.svg","On this computer"],["../icones/nuvra-cloud.svg","Cloud only"]]'>
+              <img src="../icones/nuvra-syncing.svg" alt=""><span>apartment-deed.pdf</span><span class="estado">Uploading</span></li>
+            <li><img src="../icones/nuvra-cloud.svg" alt=""><span>Photos 2019 to 2024</span><span class="estado">Cloud only</span></li>
+            <li><img src="../icones/nuvra-pinned.svg" alt=""><span>Personal documents</span><span class="estado">Always on this computer</span></li>
+            <li><img src="../icones/nuvra-local.svg" alt=""><span>renovation-budget.ods</span><span class="estado">On this computer</span></li>
+            <li><img src="../icones/nuvra-cloud.svg" alt=""><span>wedding-video.mp4</span><span class="estado">Cloud only</span></li>
+          </ul>
+          <div class="pasta-rodape"><span>5 items</span><span>Opening a cloud item downloads only that item</span></div>
+        </div>
+        <p class="pasta-legenda">Illustration. The icons are the same ones Nuvra shows in Dolphin.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao" id="how-it-works">
+    <div class="miolo">
+      <h2>How it works</h2>
+      <p class="lead">Three steps, the way you already use folders.</p>
+      <ol class="passos">
+        <li><h3>Connect your Google account</h3><p>Your browser opens Google's own permission screen. Nuvra never sees your password.</p></li>
+        <li><h3>Use the Nuvra folder</h3><p>Your whole Drive appears in <code>~/Nuvra</code>. Cloud-only files take no disk space and download when you open them. What you put in the folder gets uploaded.</p></li>
+        <li><h3>Free up space when you want</h3><p>Pick a folder and Nuvra first shows how much space you get back. The files stay listed, with the cloud icon.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo duas">
+      <div>
+        <h2>When in doubt, the file stays on disk.</h2>
+        <p class="lead">Before removing any copy from your computer, Nuvra checks with Google again. If anything doesn't match, nothing is removed.</p>
+      </div>
+      <ul class="checklist">
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>The file exists in Drive, outside the trash, with the same size and the same checksum (MD5).</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>The local copy hasn't changed since the confirmed upload, and no program is writing to it.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>No internet, account disconnected, sync paused or an error: no copy is removed.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>Deleted in the cloud while you had pending changes: your version goes to the Recovery folder.</span></li>
+        <li><svg aria-hidden="true"><use href="#i-ok"/></svg><span>Conflict between two computers: both versions are kept.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo">
+      <h2>Made for Linux</h2>
+      <div class="cartoes">
+        <div class="cartao"><h3>Icons in Dolphin</h3><p>Each file shows whether it is cloud-only, on this computer or uploading. The right-click menu can keep a file on this computer, leave it cloud-only or free up space.</p></div>
+        <div class="cartao"><h3>Tray icon</h3><p>Progress, pause for 2, 8 or 24 hours, speed limits and a 30-day history.</p></div>
+        <div class="cartao"><h3>No needless downloads</h3><p>Thumbnailers and indexers don't pull files from the cloud. Opening a folder with a thousand files downloads none.</p></div>
+        <div class="cartao"><h3>Heavy folders stay out</h3><p><code>node_modules</code>, <code>.git</code>, <code>target</code> and folders with thousands of loose files are not uploaded until you decide.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao" id="tutorial">
+    <div class="miolo">
+      <h2>See it working</h2>
+      <!-- Tutorial GIF recorded from the real app goes here. -->
+      <figure class="tutorial"><figcaption>A short video of the app in use will appear here once the first version is released.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="secao" id="privacy">
+    <div class="miolo duas">
+      <div>
+        <h2>Your files go from your computer straight to Google.</h2>
+      </div>
+      <div>
+        <p>Nuvra runs entirely on your computer. Files, file names and your account authorization never pass through any LarcherTech server, and the app sends no usage statistics. The only connection outside Google is the new-version check on GitHub, which you can turn off.</p>
+        <p><a href="privacy.html">Read the full privacy policy</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="secao">
+    <div class="miolo">
+      <h2>Questions</h2>
+      <details><summary>Is Nuvra made by Google?</summary><p>No. Nuvra is an independent app by LarcherTech that uses the public Google Drive API. Google Drive is a trademark of Google LLC.</p></details>
+      <details><summary>Why does Nuvra ask for access to my whole Drive?</summary><p>To show the files already in the cloud in your folder and to upload new ones. Google's narrower access only sees files created by the app itself, so your Drive would look empty.</p></details>
+      <details><summary>Do I have to pay?</summary><p>No. Nuvra is free and open source. Storage space comes from your Google account.</p></details>
+      <details><summary>If I uninstall, do I lose anything?</summary><p>No. Removing the package doesn't delete files, settings or the account connection. To revoke access, use "Desconectar" (Disconnect) in the app or your Google Account permissions page.</p></details>
+      <details><summary>Does it work outside KDE?</summary><p>The folder and the app work on any desktop with systemd. The file manager icons are for Dolphin (KDE Plasma 6).</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="miolo">
+    <span>Nuvra, a LarcherTech project. Code under the MIT license.</span>
+    <nav aria-label="Footer">
+      <a href="privacy.html">Privacy policy</a>
+      <a href="https://github.com/MatheusLarcher/Nuvra">GitHub</a>
+      <a href="https://github.com/MatheusLarcher/Nuvra/issues">Contact and support</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

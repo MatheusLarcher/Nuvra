@@ -9,6 +9,10 @@
 //! nuvrad resume              retoma
 //! nuvrad state <caminho>     estado de um arquivo da pasta
 //! nuvrad events [desde]      eventos recentes
+//! nuvrad queue               fila de envio (falhas, exclusões aguardando confirmação)
+//! nuvrad trash-confirm       confirma o lote de exclusões que aguarda
+//! nuvrad trash-undo          desfaz exclusões ainda não enviadas à lixeira do Drive
+//! nuvrad retry               tenta de novo o que falhou
 //! nuvrad drive-test ...      arnês de teste no Drive real, preso à pasta Nuvra-Teste
 //! ```
 
@@ -51,6 +55,44 @@ fn main() -> ExitCode {
         "events" => Request::Events {
             since: args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0),
             limit: None,
+        },
+        "queue" => Request::Queue,
+        "trash-confirm" => Request::TrashConfirm,
+        "trash-undo" => Request::TrashUndo,
+        "retry" => Request::RetryFailed,
+        "keep" | "cloud-only" | "unpin" => match args.get(1) {
+            Some(p) => Request::Pin {
+                path: absolute(p),
+                pin: match args[0].as_str() {
+                    "keep" => nuvra_core::model::Pin::Keep,
+                    "cloud-only" => nuvra_core::model::Pin::CloudOnly,
+                    _ => nuvra_core::model::Pin::None,
+                },
+            },
+            None => return usage(),
+        },
+        "download" => match args.get(1) {
+            Some(p) => Request::DownloadNow { path: absolute(p) },
+            None => return usage(),
+        },
+        "send-anyway" | "keep-out" => match args.get(1) {
+            Some(p) => Request::FolderPolicy {
+                path: absolute(p),
+                decision: if args[0] == "send-anyway" {
+                    nuvra_core::loose::Decision::Send
+                } else {
+                    nuvra_core::loose::Decision::KeepOut
+                },
+            },
+            None => return usage(),
+        },
+        "excluded" => Request::ExcludedFolders,
+        "free" => match args.get(1) {
+            Some(p) => Request::FreeSpace {
+                path: absolute(p),
+                confirm: args.get(2).is_some_and(|a| a == "--confirm"),
+            },
+            None => return usage(),
         },
         _ => return usage(),
     };
@@ -100,7 +142,7 @@ fn absolute(p: &str) -> std::path::PathBuf {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "uso: nuvrad run | status | login | logout | pause 2|8|24 | resume | state <caminho> | events [desde]"
+        "uso: nuvrad run | status | login | logout | pause 2|8|24 | resume | state <caminho> | events [desde]\n       | queue | trash-confirm | trash-undo | retry\n       | keep|cloud-only|unpin|download <caminho> | free <caminho> [--confirm]\n       | excluded | send-anyway|keep-out <pasta>"
     );
     ExitCode::from(2)
 }

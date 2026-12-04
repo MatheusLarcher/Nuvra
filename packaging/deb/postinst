@@ -1,0 +1,23 @@
+#!/bin/sh
+# Nunca liga nada para todos os usuários e nunca mexe em dados de ninguém.
+set -e
+
+case "$1" in
+  configure)
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+      gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database -q /usr/share/applications || true
+    fi
+    if [ -n "$2" ]; then
+      # Atualização: o serviço de cada usuário que já usa o Nuvra recarrega no próximo início.
+      # O próprio serviço faz cópia do banco antes de migrar (state.db.v<N>.bak).
+      echo "Nuvra atualizado. Seus dados continuam onde estavam; reinicie o Nuvra ou saia e entre na sessão."
+    else
+      echo "Nuvra instalado. Abra o Nuvra pelo menu para conectar a conta do Google."
+    fi
+    ;;
+esac
+
+exit 0

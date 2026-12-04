@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "Nuvra",
+        "Description": "Estado de cada arquivo na pasta do Nuvra",
+        "Icon": "nuvra-cloud",
+        "License": "MIT"
+    }
+}

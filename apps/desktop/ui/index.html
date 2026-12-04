@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost">
+  <title>Nuvra</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Ícones de traço (SVG), usados com <use href="#i-nome"> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-nuvem" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></symbol>
+    <symbol id="i-nuvem-ok" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m9.5 13.2 1.8 1.8 3.4-3.6"/></symbol>
+    <symbol id="i-nuvem-sinc" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M10 12.2h4.2m0 0-1.5-1.5m1.5 1.5-1.5 1.5"/><path d="M14 15.4H9.8m0 0 1.5 1.5m-1.5-1.5 1.5-1.5"/></symbol>
+    <symbol id="i-nuvem-pausa" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M10.6 11.4v4.2M13.4 11.4v4.2"/></symbol>
+    <symbol id="i-nuvem-x" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/><path d="m10.2 11.6 3.6 3.6m0-3.6-3.6 3.6"/></symbol>
+    <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/></symbol>
+    <symbol id="i-externo" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/></symbol>
+    <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-engrenagem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
+    <symbol id="i-seta-cima" viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></symbol>
+    <symbol id="i-seta-baixo" viewBox="0 0 24 24"><path d="M12 5v14m0 0 6-6m-6 6-6-6"/></symbol>
+    <symbol id="i-hd" viewBox="0 0 24 24"><rect x="3.5" y="13" width="17" height="6.5" rx="1.5"/><path d="M5.5 13 8 5.5h8l2.5 7.5M8 16.3h.01M11 16.3h.01"/></symbol>
+    <symbol id="i-lixeira" viewBox="0 0 24 24"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.8 11.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/></symbol>
+    <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-fora" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/><path d="m9 11 6 6"/></symbol>
+    <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
+    <symbol id="i-salva" viewBox="0 0 24 24"><path d="M12 3.5 4.5 6.5v5c0 4.3 3.1 7.9 7.5 9 4.4-1.1 7.5-4.7 7.5-9v-5z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-pacote" viewBox="0 0 24 24"><path d="M12 3 4 7.2v9.6L12 21l8-4.2V7.2z"/><path d="M4 7.2 12 11.5l8-4.3M12 11.5V21"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  </svg>
+
+  <div class="janela" id="janela" data-estado="carregando">
+    <header class="topo">
+      <div class="barra">
+        <svg class="i marca-logo" aria-hidden="true"><use href="#i-nuvem"/></svg>
+        <span class="marca" data-t="app"></span>
+        <span class="espaco"></span>
+        <button class="icone-btn" id="btn-config" data-dica="dica.configuracoes" aria-label="">
+          <svg class="i" aria-hidden="true"><use href="#i-engrenagem"/></svg>
+        </button>
+      </div>
+      <div class="estado" role="status" aria-live="polite">
+        <div class="glifo"><svg class="i" aria-hidden="true"><use id="glifo-uso" href="#i-nuvem"/></svg></div>
+        <h1 id="estado-titulo"></h1>
+        <p id="estado-sub"></p>
+      </div>
+      <div class="horizonte" aria-hidden="true"><span id="horizonte"></span></div>
+    </header>
+
+    <nav class="acoes" aria-label="Ações">
+      <button class="btn" id="btn-pasta"><svg class="i" aria-hidden="true"><use href="#i-pasta"/></svg><span data-t="acao.abrir_pasta"></span></button>
+      <button class="btn" id="btn-drive" data-dica="dica.drive_web"><svg class="i" aria-hidden="true"><use href="#i-externo"/></svg><span data-t="acao.drive_web"></span></button>
+      <div class="menu-wrap">
+        <button class="btn" id="btn-pausa" aria-haspopup="menu" aria-expanded="false" data-dica="dica.pausar"><svg class="i" aria-hidden="true"><use id="pausa-uso" href="#i-pausa"/></svg><span id="pausa-rot"></span></button>
+        <div class="menu" id="menu-pausa" role="menu" hidden></div>
+      </div>
+      <button class="btn principal" id="btn-conectar" hidden><svg class="i" aria-hidden="true"><use href="#i-externo"/></svg><span data-t="acao.conectar"></span></button>
+    </nav>
+    <div class="link-acoes">
+      <button class="link-btn" id="btn-liberar"><svg class="i" aria-hidden="true"><use href="#i-hd"/></svg><span data-t="acao.liberar_pasta"></span></button>
+      <button class="link-btn" id="btn-baixar"><svg class="i" aria-hidden="true"><use href="#i-seta-baixo"/></svg><span data-t="acao.baixar_arquivo"></span></button>
+    </div>
+
+    <main class="corpo" id="corpo">
+      <section class="secao" id="sec-avisos" aria-labelledby="h-avisos" hidden>
+        <h2 id="h-avisos"><span data-t="secao.atencao"></span> <span class="conta" id="n-avisos"></span></h2>
+        <div id="avisos"></div>
+      </section>
+      <section class="secao" aria-labelledby="h-agora">
+        <h2 id="h-agora" data-t="secao.agora"></h2>
+        <div id="transferencias"></div>
+      </section>
+      <section class="secao" aria-labelledby="h-hist">
+        <h2 id="h-hist" data-t="secao.historico"></h2>
+        <div class="filtros" id="filtros" role="group" aria-label="Filtrar histórico"></div>
+        <div id="historico"></div>
+      </section>
+    </main>
+
+    <section class="painel" id="painel-config" hidden aria-labelledby="h-config">
+      <div class="cab">
+        <button class="icone-btn" id="btn-config-voltar" data-dica="acao.voltar" aria-label=""><svg class="i" aria-hidden="true"><use href="#i-voltar"/></svg></button>
+        <h1 id="h-config" data-t="config.titulo"></h1>
+      </div>
+      <div class="rolagem" id="config-corpo"></div>
+    </section>
+  </div>
+
+  <div class="fundo-modal" id="fundo-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo" id="modal">
+      <h2 id="modal-titulo"></h2>
+      <div id="modal-texto"></div>
+      <div class="linha-acoes" id="modal-acoes"></div>
+    </div>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="dica" id="dica" role="tooltip"></div>
+
+  <script src="texts.js"></script>
+  <script src="format.js"></script>
+  <script src="sim.js"></script>
+  <script src="adapter.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
