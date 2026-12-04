@@ -5,7 +5,7 @@
 //! - listagem só no formato `'<pasta>' in parents and trashed = false` com pasta dentro;
 //! - mudanças: permitidas, mas a resposta é filtrada para itens dentro da raiz;
 //! - criar/alterar/mover: alvo, origem e destino (pais) dentro da raiz;
-//! - DELETE, esvaziar lixeira e qualquer rota desconhecida: sempre recusados.
+//! - DELETE, enviar à lixeira, esvaziar lixeira e qualquer rota desconhecida: sempre recusados.
 
 use crate::transport::{HttpRequest, HttpResponse, Method, Transport, TransportError};
 use std::collections::{HashMap, HashSet};
@@ -20,8 +20,9 @@ pub struct GuardedTransport {
     root: String,
     inside: Mutex<HashSet<String>>,
     outside: Mutex<HashSet<String>>,
-    /// Sessões de envio abertas por pedidos que passaram pela trava.
-    sessions: Mutex<HashSet<String>>,
+    /// Sessões de envio abertas por pedidos que passaram pela trava: (caminho, upload_id)
+    /// exatamente como o Google devolveu no `Location`.
+    sessions: Mutex<HashSet<(String, String)>>,
 }
 
 /// Resposta sintética devolvida quando a trava recusa (nada saiu da máquina).
@@ -113,6 +114,18 @@ impl GuardedTransport {
         if path.contains("emptyTrash") {
             return Err("esvaziar a lixeira é sempre recusado".into());
         }
+        // Partes de sessão são bytes de arquivo, não metadados. Todo outro corpo de
+        // escrita precisa ser inspecionável antes de qualquer consulta ao transporte.
+        let upload_content = path.starts_with(UPLOAD_PREFIX) && q.contains_key("upload_id");
+        if matches!(req.method, Method::Post | Method::Patch | Method::Put) && !upload_content {
+            if let Some(body) = &req.body {
+                let metadata: serde_json::Value = serde_json::from_slice(body)
+                    .map_err(|_| "metadados não inspecionáveis nos testes".to_owned())?;
+                if metadata.get("trashed").and_then(|v| v.as_bool()) == Some(true) {
+                    return Err("enviar à lixeira é sempre recusado nos testes".into());
+                }
+            }
+        }
         // Pais pedidos em addParents/removeParents (origem e destino de movimento).
         for key in ["addParents", "removeParents"] {
             if let Some(v) = q.get(key) {
@@ -147,9 +160,13 @@ impl GuardedTransport {
             // Envio: criação com pais dentro, atualização de item dentro, ou parte de uma
             // sessão que a própria trava viu abrir.
             if let Some(sid) = q.get("upload_id") {
+                // A sessão vale só no caminho em que foi aberta (`files` ou `files/{id}`).
                 return if req.method == Method::Put
-                    && r == "files"
-                    && self.sessions.lock().unwrap().contains(sid)
+                    && self
+                        .sessions
+                        .lock()
+                        .unwrap()
+                        .contains(&(path.to_owned(), sid.clone()))
                 {
                     Ok(Check::Pass)
                 } else {
@@ -291,7 +308,10 @@ impl Transport for GuardedTransport {
                     .and_then(|(_, v)| url::Url::parse(v).ok());
                 if let Some(u) = loc {
                     if let Some((_, sid)) = u.query_pairs().find(|(k, _)| k == "upload_id") {
-                        self.sessions.lock().unwrap().insert(sid.into_owned());
+                        self.sessions
+                            .lock()
+                            .unwrap()
+                            .insert((u.path().to_owned(), sid.into_owned()));
                     }
                 }
                 resp
@@ -319,9 +339,74 @@ mod tests {
         (GuardedTransport::new(d.transport(), &root), root)
     }
 
+    fn body(mut r: HttpRequest, b: &[u8]) -> HttpRequest {
+        r.body = Some(b.to_vec());
+        r
+    }
+
     fn req(m: Method, path: &str) -> HttpRequest {
         HttpRequest::new(m, format!("https://www.googleapis.com{path}"))
             .header("Authorization", "Bearer t")
+    }
+
+    /// Conteúdo novo de arquivo existente: o Google devolve a sessão em `files/{id}`.
+    /// Ela vale só nesse caminho; o mesmo `upload_id` em outro caminho é recusado.
+    #[test]
+    fn update_session_is_bound_to_the_path_google_returned() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        let a = d.add_file(&root, "a.txt", b"1");
+        let b = d.add_file(&root, "b.txt", b"2");
+        let start = g
+            .send(
+                &req(
+                    Method::Patch,
+                    &format!("/upload/drive/v3/files/{a}?uploadType=resumable"),
+                )
+                .header("X-Upload-Content-Length", "1")
+                .json(&serde_json::json!({})),
+            )
+            .unwrap();
+        assert_eq!(start.status, 200);
+        let loc = start
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| url::Url::parse(v).unwrap())
+            .unwrap();
+        let sid = loc
+            .query_pairs()
+            .find(|(k, _)| k == "upload_id")
+            .unwrap()
+            .1
+            .into_owned();
+        assert_eq!(loc.path(), format!("/upload/drive/v3/files/{a}"));
+        for other in [
+            format!("/upload/drive/v3/files?uploadType=resumable&upload_id={sid}"),
+            format!("/upload/drive/v3/files/{b}?uploadType=resumable&upload_id={sid}"),
+        ] {
+            let before = d.requests_to_server().len();
+            let r = g.send(&body(req(Method::Put, &other), b"9")).unwrap();
+            assert_eq!(r.status, REFUSED_STATUS, "{other}");
+            assert_eq!(
+                d.requests_to_server().len(),
+                before,
+                "{other} chegou ao inner"
+            );
+        }
+        let ok = g
+            .send(&body(
+                req(
+                    Method::Put,
+                    &format!("/upload/drive/v3/files/{a}?uploadType=resumable&upload_id={sid}"),
+                )
+                .header("Content-Range", "bytes 0-0/1"),
+                b"9",
+            ))
+            .unwrap();
+        assert!(ok.status < 300, "envio na sessão certa: {}", ok.status);
+        assert_eq!(d.content_of(&a).unwrap(), b"9");
+        assert_eq!(d.content_of(&b).unwrap(), b"2");
     }
 
     #[test]
@@ -420,6 +505,175 @@ mod tests {
         ));
         ok(req(Method::Post, "/drive/v3/files")
             .json(&serde_json::json!({"name": "nova", "parents": [sub]})));
+    }
+
+    #[test]
+    fn refuses_trash_metadata_before_inner() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        let inside = d.add_file(&root, "dentro.txt", b"ok");
+        for id in [&root, &inside] {
+            for method in [Method::Patch, Method::Put] {
+                let request = req(method, &format!("/drive/v3/files/{id}"))
+                    .json(&serde_json::json!({"trashed": true}));
+                let before = d.requests_to_server().len();
+                let response = g.send(&request).unwrap();
+                assert_eq!(
+                    d.requests_to_server().len(),
+                    before,
+                    "{request:?} chegou ao inner (status {})",
+                    response.status
+                );
+                assert_eq!(response.status, REFUSED_STATUS, "{request:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_trash_in_creation_and_upload_metadata() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        let inside = d.add_file(&root, "dentro.txt", b"ok");
+        for (method, path) in [
+            (Method::Post, "/drive/v3/files".to_owned()),
+            (
+                Method::Post,
+                "/upload/drive/v3/files?uploadType=resumable".to_owned(),
+            ),
+            (
+                Method::Patch,
+                format!("/upload/drive/v3/files/{root}?uploadType=resumable"),
+            ),
+            (
+                Method::Patch,
+                format!("/upload/drive/v3/files/{inside}?uploadType=resumable"),
+            ),
+        ] {
+            let request = req(method, &path).json(&serde_json::json!({
+                "id": "new-id", "name": "x", "parents": [root], "trashed": true
+            }));
+            let before = d.requests_to_server().len();
+            let response = g.send(&request).unwrap();
+            assert_eq!(
+                d.requests_to_server().len(),
+                before,
+                "{request:?} chegou ao inner (status {})",
+                response.status
+            );
+            assert_eq!(response.status, REFUSED_STATUS, "{request:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_uninspectable_upload_metadata() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        for upload_type in ["multipart", "resumable"] {
+            let mut request = req(
+                Method::Patch,
+                &format!("/upload/drive/v3/files/{root}?uploadType={upload_type}"),
+            )
+            .header("Content-Type", "multipart/related; boundary=test");
+            request.body = Some(
+                b"--test\r\nContent-Type: application/json\r\n\r\n{\"trashed\":true}\r\n--test--\r\n"
+                    .to_vec(),
+            );
+            let response = g.send(&request).unwrap();
+            assert!(
+                d.requests_to_server().is_empty(),
+                "{request:?} chegou ao inner"
+            );
+            assert_eq!(response.status, REFUSED_STATUS);
+        }
+    }
+
+    #[test]
+    fn destructive_routes_never_reach_inner() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        let inside = d.add_file(&root, "dentro.txt", b"ok");
+        for path in [
+            format!("/drive/v3/files/{root}"),
+            format!("/drive/v3/files/{inside}"),
+            format!("/upload/drive/v3/files/{inside}"),
+            "/drive/v3/files/trash".to_owned(),
+        ] {
+            assert_eq!(
+                g.send(&req(Method::Delete, &path)).unwrap().status,
+                REFUSED_STATUS
+            );
+        }
+        for method in [
+            Method::Get,
+            Method::Post,
+            Method::Patch,
+            Method::Put,
+            Method::Delete,
+        ] {
+            assert_eq!(
+                g.send(&req(method, "/drive/v3/files/emptyTrash"))
+                    .unwrap()
+                    .status,
+                REFUSED_STATUS
+            );
+        }
+        assert!(d.requests_to_server().is_empty());
+    }
+
+    #[test]
+    fn safe_metadata_and_json_file_content_still_pass() {
+        let d = Arc::new(FakeDrive::new());
+        let (g, root) = guarded(&d);
+        let inside = d.add_file(&root, "dentro.txt", b"ok");
+        for metadata in [
+            serde_json::json!({"name": "renomeado.txt"}),
+            serde_json::json!({"trashed": false}),
+        ] {
+            let request = req(Method::Patch, &format!("/drive/v3/files/{inside}")).json(&metadata);
+            assert_eq!(g.send(&request).unwrap().status, 200);
+            assert!(d.requests_to_server().contains(&request));
+        }
+        let create = req(Method::Post, "/drive/v3/files").json(&serde_json::json!({
+            "name": "nova", "parents": [root], "trashed": false
+        }));
+        assert_eq!(g.send(&create).unwrap().status / 100, 2);
+        assert!(d.requests_to_server().contains(&create));
+
+        // Um arquivo JSON pode conter trashed=true: bytes de sessão não são metadados.
+        let content = serde_json::json!({"trashed": true});
+        let size = serde_json::to_vec(&content).unwrap().len();
+        for (method, path, metadata) in [
+            (
+                Method::Post,
+                "/upload/drive/v3/files?uploadType=resumable".to_owned(),
+                serde_json::json!({
+                    "id": "uploaded-id", "name": "dados.json", "parents": [root], "trashed": false
+                }),
+            ),
+            (
+                Method::Patch,
+                format!("/upload/drive/v3/files/{inside}?uploadType=resumable"),
+                serde_json::json!({}),
+            ),
+        ] {
+            let open = req(method, &path)
+                .header("X-Upload-Content-Length", size.to_string())
+                .json(&metadata);
+            let response = g.send(&open).unwrap();
+            assert_eq!(response.status, 200);
+            assert!(d.requests_to_server().contains(&open));
+            let location = response
+                .headers
+                .iter()
+                .find(|(k, _)| k == "Location")
+                .unwrap();
+            let chunk = HttpRequest::new(Method::Put, &location.1)
+                .header("Authorization", "Bearer t")
+                .header("Content-Range", format!("bytes 0-{}/{size}", size - 1))
+                .json(&content);
+            assert_eq!(g.send(&chunk).unwrap().status / 100, 2);
+            assert!(d.requests_to_server().contains(&chunk));
+        }
     }
 
     #[test]

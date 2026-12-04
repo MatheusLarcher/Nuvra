@@ -43,11 +43,63 @@ Extras pedidos:
 - **Lote grande de exclusões** espera confirmação e pode ser desfeito:
   `upload::big_delete_batch_waits_for_confirmation_and_can_be_undone`.
 
-## O que NÃO está provado ainda
+## Google Drive de verdade (04/12/2026)
 
-- **Google Drive de verdade.** Exige o projeto no Google Cloud e a conta escolhida pelo usuário,
-  depois mostrar a pasta `Nuvra-Teste` com o ID e esperar o "pode". Comandos prontos:
-  `nuvrad drive-test bootstrap` e `nuvrad drive-test index <ID>`.
+Projeto Google Cloud próprio do Nuvra (modo "Testando", só a conta do dono como usuário de teste),
+cliente "app para computador", instância isolada (`NUVRA_HOME`, sem montagem).
+
+- Trava testada antes: `cargo test -p nuvra-drive` (10 + 8 testes, incluindo
+  `guard::tests::refuses_everything_outside_and_never_deletes`).
+- Login pelo navegador com PKCE e retorno em `127.0.0.1`: token salvo em arquivo `600` dentro de
+  diretório `700`; o log do serviço não contém token.
+- `nuvrad drive-test bootstrap` criou a pasta `Nuvra-Teste` na raiz do Meu Drive e mostrou o ID;
+  conferida no próprio Drive (vazia).
+- `nuvrad drive-test index <ID>`: carga completa (1 item), segunda passada só por mudanças (0),
+  e outro ID recusado ("o banco do arnês pertence a outra pasta de testes").
+- Achado histórico: `nuvrad login` usa o serviço normal, que já indexa metadados do Meu Drive
+  inteiro quando conectado. Não é o caminho apropriado para o teste restrito à `Nuvra-Teste`.
+  O arnês agora tem `nuvrad drive-test login`, com OAuth direto e banco isolado, sem iniciar o
+  serviço nem construir cliente Drive nessa rota. O teste de despacho cobre sucesso e falha de
+  login sem alcançar o caminho de nuvem; o login isolado completo no navegador ainda não foi
+  repetido como prova real. A URL OAuth não é impressa no terminal.
+
+### Envio, edição, liberação e conflito no Drive real (04/12/2026)
+
+`nuvrad drive-test cenario <ID>` com dois "aparelhos" (bancos e caches separados), preso à
+`Nuvra-Teste` por ID, numa instância local nova (as anteriores ficaram intactas, nada apagado):
+
+```
+ok  arquivo novo enviado, conteúdo conferido byte a byte no Drive
+ok  edição enviada para o MESMO arquivo do Drive (sem duplicar)
+ok  espaço liberado (39 bytes) após conferência no Drive; reabrir baixou igual
+ok  conflito: a nuvem manteve a versão de B e a edição de A virou "<nome> (conflito Nuvra-Teste-A 04-12).txt"
+```
+
+Nada foi apagado nem enviado à lixeira no Drive; os arquivos do cenário ficam na `Nuvra-Teste`.
+
+O teste real achou dois defeitos que o Drive simulado escondia:
+
+1. **Envio nunca saía (afetava o serviço, não só o arnês).** O envio retomável do Google responde
+   `308 Resume Incomplete`; o ureq tratava 308 como redirecionamento e falhava (`RedirectFailed`)
+   em toda parte com corpo. O Nuvra lia isso como "sem internet" e adiava o envio sem contar
+   tentativa — a fila parada da primeira tentativa. Correção: `max_redirects(0)` no transporte
+   (Drive e OAuth não redirecionam). Teste: `transport::tests::resumable_308_reaches_the_client_instead_of_failing_as_redirect`
+   (falhava antes, passa depois).
+2. **Trava recusava conteúdo novo de arquivo existente.** O Google devolve a sessão em
+   `files/{id}`; a trava só aceitava partes em `files`. Agora cada sessão vale só no caminho exato
+   que o Google devolveu. O Drive simulado passou a responder como o Google. Teste:
+   `guard::tests::update_session_is_bound_to_the_path_google_returned`.
+
+Também corrigido na trava: enviar à lixeira (`trashed=true`, inclusive em envio e em metadados
+não inspecionáveis) é recusado antes de qualquer pedido sair da máquina.
+
+Arnês: `drive-test login` conecta sem iniciar o serviço; o banco do arnês só vira "conectada"
+depois de uma renovação de acesso aceita pelo Google (antes gravava à força); o dreno não força
+nova tentativa e, sem progresso, para com contagens (sem nomes nem IDs); cenário recusa rodar
+sobre trabalho pendente anterior; B espera o feed de mudanças do Google (alguns segundos) antes
+de conferir a cópia de conflito.
+
+## O que NÃO está provado ainda
 - **Dolphin de verdade** (cenário 8 com o próprio Dolphin e o plugin carregado): o plugin não foi
   compilado nesta máquina (faltam os pacotes de desenvolvimento do KDE). A prova acima é na
   montagem FUSE, que é por onde o Dolphin lê.

@@ -642,6 +642,8 @@ impl FakeDriveTransport {
             .as_deref()
             .and_then(|b| serde_json::from_slice(b).ok())
             .unwrap_or_default();
+        // Como o Google: a sessão volta no mesmo caminho do pedido que a abriu
+        // (`/files` para arquivo novo, `/files/{id}` para conteúdo novo de arquivo existente).
         let open = |st: &mut DriveState, sess: Session| {
             st.next_session += 1;
             let sid = format!("S{}", st.next_session);
@@ -650,7 +652,7 @@ impl FakeDriveTransport {
             r.headers.push((
                 "Location".into(),
                 format!(
-                    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id={sid}"
+                    "https://www.googleapis.com/upload/drive/v3{path}?uploadType=resumable&upload_id={sid}"
                 ),
             ));
             r
@@ -694,7 +696,7 @@ impl FakeDriveTransport {
                     },
                 )
             }
-            (Method::Put, "/files") => {
+            (Method::Put, p) if p == "/files" || p.starts_with("/files/") => {
                 let Some(sid) = q.get("upload_id") else {
                     return json_resp(400, serde_json::json!({"error": {"code": 400}}));
                 };

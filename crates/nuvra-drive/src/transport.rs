@@ -114,6 +114,10 @@ impl Default for UreqTransport {
     fn default() -> Self {
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
+            // A API do Drive e o OAuth não redirecionam; o "308 Resume Incomplete" do envio
+            // retomável é resposta de protocolo. Seguir redirecionamento faria o ureq falhar
+            // (RedirectFailed) em toda parte com corpo, e o envio ficaria adiado para sempre.
+            .max_redirects(0)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_global(Some(Duration::from_secs(300)))
             .user_agent(concat!("Nuvra/", env!("CARGO_PKG_VERSION")))
@@ -184,5 +188,33 @@ mod tests {
         let s = format!("{r:?}");
         assert_eq!(s, "POST /token");
         assert!(!redact("erro em https://x/y?code=SEGREDO").contains("SEGREDO"));
+    }
+
+    /// O envio retomável do Google responde "308 Resume Incomplete" (sem Location) a partes
+    /// com corpo. Isso é resposta de protocolo, não redirecionamento: tem que chegar ao cliente.
+    #[test]
+    fn resumable_308_reaches_the_client_instead_of_failing_as_redirect() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf).unwrap();
+            s.write_all(
+                b"HTTP/1.1 308 Resume Incomplete\r\nRange: bytes=0-3\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+        });
+        let mut req = HttpRequest::new(
+            Method::Put,
+            format!("http://127.0.0.1:{port}/upload/drive/v3/files?upload_id=x"),
+        );
+        req.body = Some(b"dado".to_vec());
+        let r = UreqTransport::default()
+            .send(&req)
+            .expect("308 virou erro de transporte");
+        assert_eq!(r.status, 308);
+        server.join().unwrap();
     }
 }
