@@ -37,7 +37,7 @@
       loose_files_limit: 2000, iniciar_sistema: true, avisar_versao: true,
       excluded_folder_names: ['node_modules', '.git', 'venv', '.venv', '__pycache__', '.cache', 'target', '.gradle', '.tox'],
     },
-    versao: '0.1.0',
+    versao: '0.1.1',
   };
   let s = null;
 
