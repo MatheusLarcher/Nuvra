@@ -117,6 +117,13 @@ pub fn start(svc: &Arc<Service>) -> Workers {
             }
             Err(e) => log::error(&format!("cache indisponível: {e}")),
         }
+        let s4 = svc.clone();
+        handles.push(
+            std::thread::Builder::new()
+                .name("aviso".into())
+                .spawn(move || crate::alert::run(&s4))
+                .expect("thread de aviso"),
+        );
         let svc = svc.clone();
         handles.push(
             std::thread::Builder::new()

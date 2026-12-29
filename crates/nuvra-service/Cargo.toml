@@ -20,6 +20,8 @@ fuser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 libc.workspace = true
+notify-rust = "4"
+zbus = "5"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -203,7 +203,8 @@ fn main() {
                 });
             }
 
-            // Estado: atualiza a tela e a bandeja; notifica conta/falha (repete a cada 1 h).
+            // Estado: atualiza a tela e a bandeja; notifica falha de envio (repete a cada 1 h).
+            // Conta desconectada quem avisa é o serviço, que roda mesmo com o app fechado.
             {
                 let handle = handle.clone();
                 let ctl = ctl.clone();
@@ -215,7 +216,7 @@ fn main() {
                             let e = s.estado.to_owned();
                             t.update(|tr| tr.estado = e);
                         }
-                        for n in ctl.due_notices(&s, now_ms()) {
+                        if let Some(n) = ctl.due_notice(&s, now_ms()) {
                             let h = handle.clone();
                             nuvra_app::notify::show(&n, move |focus| {
                                 show(&h);

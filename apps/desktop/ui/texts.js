@@ -136,7 +136,6 @@ window.TEXTOS = {
     reabrindo: (v) => `Versão ${v} instalada. Reabrindo o Nuvra…`,
   },
   notificacao: {
-    conta: 'Nuvra: conta do Google desconectada. Clique para conectar.',
     falha: (nome) => `Nuvra: ${nome} não foi enviado. Clique para ver o motivo.`,
   },
   config: {

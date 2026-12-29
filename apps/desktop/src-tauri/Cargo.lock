@@ -2195,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-app"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "ksni",
  "notify-rust",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "libc",
  "md-5",
@@ -2221,7 +2221,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "ksni",
  "nuvra-app",

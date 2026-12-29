@@ -17,6 +17,7 @@
 //! ```
 
 mod account;
+mod alert;
 mod drive_test;
 mod mount;
 mod runner;

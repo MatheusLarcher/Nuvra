@@ -3,7 +3,7 @@
 //! abre algo no sistema (pasta, navegador).
 
 use crate::prefs::AppPrefs;
-use crate::reminders::{Notice, Problem, Reminders};
+use crate::reminders::{Notice, Reminders};
 use crate::snapshot::{self, Raw, Snapshot};
 use crate::update::{self, UpdateInfo};
 use nuvra_core::config::PrefsPatch;
@@ -140,17 +140,8 @@ impl Controller {
         snapshot::build(&raw, &app, upd.as_ref(), now_ms, &self.version)
     }
 
-    /// Notificações devidas para o retrato atual (conta e falhas; repetem a cada 1 hora).
-    pub fn due_notices(&self, s: &Snapshot, now_ms: i64) -> Vec<Notice> {
-        let mut problems = Vec::new();
-        // Lembrete de hora em hora só quando o Google recusou o acesso, não na instalação nova.
-        if s.servico
-            && s.avisos
-                .iter()
-                .any(|a| a["tipo"] == "conta" && a["revogada"] == true)
-        {
-            problems.push(Problem::Disconnected);
-        }
+    /// Notificação de falha de envio devida para o retrato atual (repete a cada 1 hora).
+    pub fn due_notice(&self, s: &Snapshot, now_ms: i64) -> Option<Notice> {
         let fails: Vec<(String, String)> = s
             .avisos
             .iter()
@@ -162,13 +153,10 @@ impl Controller {
                 )
             })
             .collect();
-        if !fails.is_empty() {
-            problems.push(Problem::Failures(fails));
-        }
         self.reminders
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .due(&problems, now_ms)
+            .due(&fails, now_ms)
     }
 
     /// Consulta o GitHub se o usuário deixou ligado. Erro de rede = sem aviso.
@@ -515,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn hourly_account_reminder_only_when_google_refused() {
+    fn app_notifies_failures_and_leaves_the_account_to_the_service() {
         let t = tempfile::tempdir().unwrap();
         let sys = Arc::new(Fake {
             home: t.path().into(),
@@ -525,13 +513,13 @@ mod tests {
         let app = AppPrefs::default();
         let mut raw = Raw {
             servico: true,
-            status: json!({ "account": "none" }),
+            status: json!({ "account": "disconnected" }),
             ..Default::default()
         };
-        let nova = snapshot::build(&raw, &app, None, 0, "");
-        assert!(ctl.due_notices(&nova, 0).is_empty());
-        raw.status["account"] = json!("disconnected");
         let recusada = snapshot::build(&raw, &app, None, 0, "");
-        assert_eq!(ctl.due_notices(&recusada, 0).len(), 1);
+        assert_eq!(ctl.due_notice(&recusada, 0), None);
+        raw.queue = json!({ "attention": [{ "seq": 7, "state": "failed", "name": "a.mp4" }] });
+        let falha = snapshot::build(&raw, &app, None, 0, "");
+        assert_eq!(ctl.due_notice(&falha, 0).unwrap().focus, "falha-7");
     }
 }

@@ -68,6 +68,8 @@ Migrações sobem `PRAGMA user_version`. Antes de migrar um banco com dados é f
   `remote_gone`. Lixeira não aparece na pasta.
 - **Conta**: `invalid_grant` = desconectada (tudo suspenso, credencial mantida até novo login).
   Falha de rede/5xx é transitória. `nuvrad logout` revoga e apaga só a credencial.
+  Quem avisa na tela é o serviço (`alert.rs`), não o app, que pode estar fechado: notificação
+  crítica na hora, de novo a cada 10 min, e some quando a conta volta.
 - **Pasta**: Listar não baixa nada. Abrir baixa a
   primeira parte na hora e o resto em segundo plano (partes de 4 MiB, 4 em paralelo), confere
   o MD5 e só então marca `local`. Sem rede: o baixado abre; o só-nuvem falha com

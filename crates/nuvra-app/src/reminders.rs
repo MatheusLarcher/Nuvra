@@ -1,16 +1,9 @@
-//! Quando avisar por notificação: conta desconectada e falha de envio avisam na hora e repetem
-//! a cada 1 hora até resolver. Várias falhas viram um aviso só; falha nova avisa na hora.
+//! Quando notificar falha de envio: na hora, e de novo a cada 1 hora até resolver. Várias falhas
+//! viram um aviso só; falha nova avisa na hora. Conta desconectada quem avisa é o serviço.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 pub const REPEAT_MS: i64 = 60 * 60 * 1000;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Problem {
-    Disconnected,
-    /// Falhas de envio: (id do aviso, nome do arquivo).
-    Failures(Vec<(String, String)>),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
@@ -21,69 +14,36 @@ pub struct Notice {
 
 #[derive(Debug, Default)]
 pub struct Reminders {
-    last: HashMap<&'static str, i64>,
-    seen_failures: BTreeSet<String>,
+    last_ms: Option<i64>,
+    seen: BTreeSet<String>,
 }
 
 impl Reminders {
-    /// Problemas atuais → notificações a mostrar agora (no máximo uma por tipo).
-    pub fn due(&mut self, problems: &[Problem], now_ms: i64) -> Vec<Notice> {
-        let mut out = Vec::new();
-        let mut active = Vec::new();
-        for p in problems {
-            match p {
-                Problem::Disconnected => {
-                    active.push("conta");
-                    if self.should("conta", now_ms, false) {
-                        out.push(Notice {
-                            focus: "conta".into(),
-                            text: "Nuvra: conta do Google desconectada. Clique para conectar."
-                                .into(),
-                        });
-                    }
-                }
-                Problem::Failures(list) if !list.is_empty() => {
-                    active.push("falhas");
-                    let ids: BTreeSet<String> = list.iter().map(|(id, _)| id.clone()).collect();
-                    let new = ids.difference(&self.seen_failures).next().is_some();
-                    self.seen_failures = ids;
-                    if self.should("falhas", now_ms, new) {
-                        let (id, name) = &list[0];
-                        let text = if list.len() == 1 {
-                            format!("Nuvra: {name} não foi enviado. Clique para ver o motivo.")
-                        } else {
-                            format!(
-                                "Nuvra: {} arquivos não foram enviados. Clique para ver.",
-                                list.len()
-                            )
-                        };
-                        out.push(Notice {
-                            focus: id.clone(),
-                            text,
-                        });
-                    }
-                }
-                Problem::Failures(_) => {}
-            }
+    /// Falhas atuais (id do aviso, nome do arquivo) → notificação a mostrar agora.
+    pub fn due(&mut self, failures: &[(String, String)], now_ms: i64) -> Option<Notice> {
+        let ids: BTreeSet<String> = failures.iter().map(|(id, _)| id.clone()).collect();
+        let new = !ids.is_subset(&self.seen);
+        self.seen = ids;
+        let Some((id, name)) = failures.first() else {
+            // Resolvido: esquece, para avisar na hora se voltar.
+            self.last_ms = None;
+            return None;
+        };
+        if !new && self.last_ms.is_some_and(|t| now_ms - t < REPEAT_MS) {
+            return None;
         }
-        // Resolvido: esquece, para avisar na hora se voltar.
-        self.last.retain(|k, _| active.contains(k));
-        if !active.contains(&"falhas") {
-            self.seen_failures.clear();
-        }
-        out
-    }
-
-    fn should(&mut self, key: &'static str, now: i64, force: bool) -> bool {
-        let due = force
-            || match self.last.get(key) {
-                None => true,
-                Some(t) => now - t >= REPEAT_MS,
-            };
-        if due {
-            self.last.insert(key, now);
-        }
-        due
+        self.last_ms = Some(now_ms);
+        Some(Notice {
+            focus: id.clone(),
+            text: if failures.len() == 1 {
+                format!("Nuvra: {name} não foi enviado. Clique para ver o motivo.")
+            } else {
+                format!(
+                    "Nuvra: {} arquivos não foram enviados. Clique para ver.",
+                    failures.len()
+                )
+            },
+        })
     }
 }
 
@@ -91,47 +51,38 @@ impl Reminders {
 mod tests {
     use super::*;
 
-    fn fail(ids: &[&str]) -> Problem {
-        Problem::Failures(
-            ids.iter()
-                .map(|i| (i.to_string(), format!("{i}.txt")))
-                .collect(),
-        )
+    fn fail(ids: &[&str]) -> Vec<(String, String)> {
+        ids.iter()
+            .map(|i| (i.to_string(), format!("{i}.txt")))
+            .collect()
     }
 
     #[test]
     fn hourly_until_resolved_without_duplicates() {
         let mut r = Reminders::default();
         let m = 60_000;
-        assert_eq!(r.due(&[Problem::Disconnected], 0).len(), 1);
+        assert!(r.due(&fail(&["a"]), 0).is_some());
         // a cada checagem (ex.: 2 s) não repete
         for t in (1..59).map(|x| x * m) {
-            assert!(r.due(&[Problem::Disconnected], t).is_empty());
+            assert!(r.due(&fail(&["a"]), t).is_none());
         }
-        assert_eq!(r.due(&[Problem::Disconnected], 60 * m).len(), 1);
+        assert!(r.due(&fail(&["a"]), 60 * m).is_some());
         // resolveu e voltou: avisa na hora
-        assert!(r.due(&[], 61 * m).is_empty());
-        assert_eq!(r.due(&[Problem::Disconnected], 62 * m).len(), 1);
+        assert!(r.due(&[], 61 * m).is_none());
+        assert!(r.due(&fail(&["a"]), 62 * m).is_some());
     }
 
     #[test]
     fn failures_grouped_and_new_one_notifies_now() {
         let mut r = Reminders::default();
-        let n = r.due(&[fail(&["a"])], 0);
-        assert_eq!(n[0].focus, "a");
-        assert!(n[0].text.contains("a.txt"));
-        assert!(r.due(&[fail(&["a"])], 10_000).is_empty());
-        let n = r.due(&[fail(&["a", "b"])], 20_000);
-        assert_eq!(n.len(), 1);
-        assert!(n[0].text.contains("2 arquivos"));
+        let n = r.due(&fail(&["a"]), 0).unwrap();
+        assert_eq!(n.focus, "a");
+        assert!(n.text.contains("a.txt"));
+        assert!(r.due(&fail(&["a"]), 10_000).is_none());
+        let n = r.due(&fail(&["a", "b"]), 20_000).unwrap();
+        assert!(n.text.contains("2 arquivos"));
         // uma resolvida, sem nova: espera a hora
-        assert!(r.due(&[fail(&["b"])], 30_000).is_empty());
-        assert_eq!(r.due(&[fail(&["b"])], 20_000 + REPEAT_MS).len(), 1);
-    }
-
-    #[test]
-    fn both_problems_one_notice_each() {
-        let mut r = Reminders::default();
-        assert_eq!(r.due(&[Problem::Disconnected, fail(&["x"])], 0).len(), 2);
+        assert!(r.due(&fail(&["b"]), 30_000).is_none());
+        assert!(r.due(&fail(&["b"]), 20_000 + REPEAT_MS).is_some());
     }
 }

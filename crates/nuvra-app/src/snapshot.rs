@@ -105,7 +105,7 @@ pub fn build(
     let historico_raw = arr(&raw.history);
     let mut avisos = Vec::new();
     if raw.servico && !connected {
-        // "revogada" = o Google recusou (avisar a cada hora); senão a conta nunca foi conectada.
+        // "revogada" = o Google recusou; senão a conta nunca foi conectada.
         avisos
             .push(json!({ "id": "conta", "tipo": "conta", "revogada": account == "disconnected" }));
     }

@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-app"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "ksni",
  "notify-rust",
@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "libc",
  "md-5",
@@ -1071,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-drive"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64 0.22.1",
  "libc",
@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "nuvra-fs"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "fuser",
  "libc",
@@ -1101,16 +1101,18 @@ dependencies = [
 
 [[package]]
 name = "nuvra-service"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "fuser",
  "libc",
+ "notify-rust",
  "nuvra-core",
  "nuvra-drive",
  "nuvra-fs",
  "serde",
  "serde_json",
  "tempfile",
+ "zbus",
 ]
 
 [[package]]
